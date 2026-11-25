@@ -55,12 +55,24 @@ pub(crate) async fn document_provider() -> (
     Arc<DocumentProvider>,
     tempfile::TempDir,
 ) {
+    document_provider_with_config("").await
+}
+
+/// Like [`document_provider`], but appends `extra_config` (TOML) to the
+/// temp config, so screenshot scenes can show settings with sample values.
+pub(crate) async fn document_provider_with_config(
+    extra_config: &str,
+) -> (
+    Arc<ApplicationModule>,
+    Arc<DocumentProvider>,
+    tempfile::TempDir,
+) {
     let temp_dir = tempfile::tempdir().expect("temp dir");
     let config_path = temp_dir.path().join("read-flow.toml");
     std::fs::write(
         &config_path,
         format!(
-            "[database]\nurl = \"{}\"\n",
+            "[database]\nurl = \"{}\"\n{extra_config}",
             temp_dir.path().join("test.db").display()
         ),
     )

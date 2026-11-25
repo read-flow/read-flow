@@ -62,6 +62,42 @@ pub(crate) fn run() -> anyhow::Result<()> {
             ("cosmic-tags.png", scenes::tags::render(lib).await),
             ("cosmic-scanning.png", scenes::scanning::render(lib).await),
             (
+                "cosmic-settings-overview.png",
+                scenes::settings::overview(lib).await,
+            ),
+            (
+                "cosmic-settings-scanning.png",
+                scenes::settings::scanning(lib).await,
+            ),
+            (
+                "cosmic-settings-appearance.png",
+                scenes::settings::appearance(lib).await,
+            ),
+            (
+                "cosmic-settings-online-library.png",
+                scenes::settings::online_library(lib).await,
+            ),
+            (
+                "cosmic-settings-privacy.png",
+                scenes::settings::privacy(lib).await,
+            ),
+            (
+                "cosmic-settings-server.png",
+                scenes::settings::server(lib).await,
+            ),
+            (
+                "cosmic-settings-server-advanced.png",
+                scenes::settings::server_advanced(lib).await,
+            ),
+            (
+                "cosmic-settings-server-local-identity.png",
+                scenes::settings::server_local_identity(lib).await,
+            ),
+            (
+                "cosmic-settings-server-authorized-users.png",
+                scenes::settings::server_authorized_users(lib).await,
+            ),
+            (
                 "cosmic-epub-reader.png",
                 scenes::epub_reader::render(lib).await,
             ),

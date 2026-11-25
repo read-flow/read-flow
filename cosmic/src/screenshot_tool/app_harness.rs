@@ -42,6 +42,12 @@ pub(crate) struct AppHarness {
 
 impl AppHarness {
     pub(crate) async fn new() -> Self {
+        Self::with_config("").await
+    }
+
+    /// Like [`AppHarness::new`], but the app starts with `extra_config` (TOML)
+    /// appended to its `read-flow.toml`.
+    pub(crate) async fn with_config(extra_config: &str) -> Self {
         // `test_support::document_provider()` also hands back a
         // `DocumentProvider` of its own, but we deliberately don't keep it:
         // `ReadFlow::init()` below builds its OWN internal `DocumentProvider`
@@ -52,7 +58,7 @@ impl AppHarness {
         // very first (pre-scan) load. Fixtures must go through ReadFlow's
         // own `document_provider()` instead.
         let (application_module, _unused_document_provider, db_dir) =
-            crate::test_support::document_provider().await;
+            crate::test_support::document_provider_with_config(extra_config).await;
 
         let (mut read_flow, init_task) = ReadFlow::init(
             Core::default(),
@@ -90,8 +96,19 @@ impl AppHarness {
     }
 
     pub(crate) fn render_rgba(&self, renderer: &mut HeadlessRenderer) -> Vec<u8> {
+        self.render_rgba_sized(renderer, super::WIDTH, super::HEIGHT)
+    }
+
+    /// Renders the window at `width` x `height`. A taller window shows more
+    /// of a scrollable page, which scenes then crop back to the output size.
+    pub(crate) fn render_rgba_sized(
+        &self,
+        renderer: &mut HeadlessRenderer,
+        width: u32,
+        height: u32,
+    ) -> Vec<u8> {
         let element = self.read_flow.view_main();
-        renderer.render(element, super::WIDTH, super::HEIGHT)
+        renderer.render(element, width, height)
     }
 }
 
