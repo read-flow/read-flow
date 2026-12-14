@@ -20,10 +20,12 @@ pub static LOADER: LazyLock<FluentLanguageLoader> = LazyLock::new(|| {
 });
 
 pub fn init() {
+    select_languages(&i18n_embed::DesktopLanguageRequester::requested_languages());
+}
+
+pub fn select_languages(languages: &[i18n_embed::unic_langid::LanguageIdentifier]) {
     let localizer: Box<dyn Localizer> = Box::new(DefaultLocalizer::new(&*LOADER, &Localizations));
-    if let Err(error) =
-        localizer.select(&i18n_embed::DesktopLanguageRequester::requested_languages())
-    {
+    if let Err(error) = localizer.select(languages) {
         tracing::warn!("could not select language: {error}");
     }
 }

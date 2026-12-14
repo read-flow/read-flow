@@ -48,22 +48,30 @@ enum Message {
         Result<Vec<epub::ContentBlock>, String>,
     ),
     Reader(ReaderMessage),
-    ToggleLayout,
+    SetPaginated(bool),
     TextSize(f32),
     SelectHeading(usize),
     SelectContents(usize),
     ToggleContents,
     ToggleContentsBranch(usize),
-    Spread(usize),
+    Spread(DualPageMode),
     CloseImage,
-    ToggleAbout,
+    ToggleContext(ContextPage),
     LaunchUrl(String),
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum ContextPage {
+    #[default]
+    About,
+    ViewSettings,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum MenuAction {
     Open,
     Contents,
+    ViewSettings,
     About,
 }
 
@@ -74,7 +82,8 @@ impl menu::action::MenuAction for MenuAction {
         match self {
             Self::Open => Message::Open,
             Self::Contents => Message::ToggleContents,
-            Self::About => Message::ToggleAbout,
+            Self::ViewSettings => Message::ToggleContext(ContextPage::ViewSettings),
+            Self::About => Message::ToggleContext(ContextPage::About),
         }
     }
 }
@@ -92,6 +101,7 @@ struct App {
     image: Option<BookImage>,
     scroll_y: f32,
     about: About,
+    context_page: ContextPage,
     load_generation: u64,
 }
 
@@ -185,6 +195,47 @@ fn load(path: &Path) -> Result<Vec<epub::ContentBlock>, String> {
 }
 
 impl App {
+    fn view_settings(&self) -> Element<'_, Message> {
+        let Some(reader) = self.reader.as_ref() else {
+            return widget::Space::new().into();
+        };
+        let mut section = widget::settings::section().title(fl!("display"));
+        section = section.add(
+            widget::settings::item::builder(fl!("paginated"))
+                .toggler(!reader.scrolling, Message::SetPaginated),
+        );
+        if !reader.scrolling {
+            section = section.add(widget::settings::item::builder(fl!("page-layout")).control(
+                widget::dropdown(
+                    vec![fl!("single"), fl!("automatic"), fl!("dual")],
+                    Some(match reader.spread {
+                        DualPageMode::Off => 0,
+                        DualPageMode::Auto => 1,
+                        DualPageMode::On => 2,
+                    }),
+                    |index| {
+                        Message::Spread(match index {
+                            0 => DualPageMode::Off,
+                            2 => DualPageMode::On,
+                            _ => DualPageMode::Auto,
+                        })
+                    },
+                ),
+            ));
+        }
+        section = section.add(
+            widget::settings::item::builder(format!(
+                "{} ({}px)",
+                fl!("text-size"),
+                reader.font_size.round() as u32
+            ))
+            .control(
+                widget::slider(10.0..=32.0, reader.font_size, Message::TextSize).step(1.0_f32),
+            ),
+        );
+        widget::settings::view_column(vec![section.into()]).into()
+    }
+
     fn save_position(&self) {
         if let (Some(path), Some(reader), Ok(config)) =
             (&self.path, &self.reader, Config::new_state(Self::APP_ID, 1))
@@ -297,6 +348,7 @@ impl Application for App {
             image: None,
             scroll_y: 0.0,
             load_generation: 0,
+            context_page: ContextPage::About,
             about: About::default()
                 .name(fl!("app-title"))
                 .icon(widget::icon::from_svg_bytes(include_bytes!(
@@ -320,6 +372,13 @@ impl Application for App {
                 fl!("contents"),
                 None,
                 MenuAction::Contents,
+            ));
+        }
+        if self.reader.is_some() {
+            view.push(menu::Item::Button(
+                fl!("view-settings"),
+                None,
+                MenuAction::ViewSettings,
             ));
         }
         view.push(menu::Item::Button(fl!("about"), None, MenuAction::About));
@@ -395,13 +454,21 @@ impl Application for App {
         )
     }
     fn context_drawer(&self) -> Option<context_drawer::ContextDrawer<'_, Message>> {
-        self.core.window.show_context.then(|| {
-            context_drawer::about(
-                &self.about,
-                |url| Message::LaunchUrl(url.to_owned()),
-                Message::ToggleAbout,
-            )
-        })
+        self.core
+            .window
+            .show_context
+            .then(|| match self.context_page {
+                ContextPage::About => context_drawer::about(
+                    &self.about,
+                    |url| Message::LaunchUrl(url.to_owned()),
+                    Message::ToggleContext(ContextPage::About),
+                ),
+                ContextPage::ViewSettings => context_drawer::context_drawer(
+                    self.view_settings(),
+                    Message::ToggleContext(ContextPage::ViewSettings),
+                )
+                .title(fl!("view-settings")),
+            })
     }
     fn header_center(&self) -> Vec<Element<'_, Message>> {
         vec![
@@ -415,33 +482,12 @@ impl Application for App {
         ]
     }
     fn header_end(&self) -> Vec<Element<'_, Message>> {
-        self.reader.as_ref().map_or_else(Vec::new, |r| {
+        self.reader.as_ref().map_or_else(Vec::new, |_| {
             vec![
-                widget::button::icon(widget::icon::from_name("list-remove-symbolic").size(16))
-                    .tooltip(fl!("decrease-size"))
-                    .on_press(Message::TextSize((r.font_size - 1.0).max(10.0)))
+                widget::button::icon(widget::icon::from_name("open-menu-symbolic").size(16))
+                    .tooltip(fl!("view-settings"))
+                    .on_press(Message::ToggleContext(ContextPage::ViewSettings))
                     .into(),
-                widget::button::icon(widget::icon::from_name("list-add-symbolic").size(16))
-                    .tooltip(fl!("increase-size"))
-                    .on_press(Message::TextSize((r.font_size + 1.0).min(32.0)))
-                    .into(),
-                widget::button::standard(if r.scrolling {
-                    fl!("pages")
-                } else {
-                    fl!("scroll")
-                })
-                .on_press(Message::ToggleLayout)
-                .into(),
-                widget::dropdown(
-                    vec![fl!("automatic"), fl!("single"), fl!("dual")],
-                    Some(match r.spread {
-                        DualPageMode::Auto => 0,
-                        DualPageMode::Off => 1,
-                        DualPageMode::On => 2,
-                    }),
-                    Message::Spread,
-                )
-                .into(),
             ]
         })
     }
@@ -558,12 +604,15 @@ impl Application for App {
                 }
             }
             Message::Loaded(_, _, _, Err(error)) => self.error = Some(error),
-            Message::ToggleLayout => {
+            Message::SetPaginated(paginated) => {
                 if let Some(r) = &mut self.reader {
+                    if r.scrolling == !paginated {
+                        return Task::none();
+                    }
                     if r.scrolling {
                         r.anchor.block = r.block_at_offset(self.scroll_y);
                     }
-                    r.scrolling = !r.scrolling;
+                    r.scrolling = !paginated;
                     if r.scrolling {
                         let block = r.anchor.block;
                         self.save_position();
@@ -584,18 +633,23 @@ impl Application for App {
                     self.collapsed_contents.insert(index);
                 }
             }
-            Message::ToggleAbout => {
+            Message::ToggleContext(page) => {
                 self.show_condensed_contents = false;
-                self.set_show_context(!self.core.window.show_context);
+                if self.context_page == page {
+                    self.set_show_context(!self.core.window.show_context);
+                } else {
+                    self.context_page = page;
+                    self.set_show_context(true);
+                }
             }
             Message::LaunchUrl(url) => {
                 if let Err(error) = open::that_detached(url) {
                     self.error = Some(error.to_string());
                 }
             }
-            Message::Spread(index) => {
+            Message::Spread(spread) => {
                 if let Some(r) = &mut self.reader {
-                    r.spread = [DualPageMode::Auto, DualPageMode::Off, DualPageMode::On][index];
+                    r.spread = spread;
                 }
             }
             Message::CloseImage => self.image = None,
@@ -630,7 +684,7 @@ impl Application for App {
             }
             Message::TextSize(size) => {
                 if let Some(r) = &mut self.reader {
-                    r.font_size = size;
+                    r.font_size = size.clamp(10.0, 32.0);
                 }
             }
             Message::Reader(ReaderMessage::Scrolled(y)) => {
@@ -726,6 +780,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    static GOLDEN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn context_pages_toggle_and_switch_without_closing() {
+        let (mut app, _) = App::init(Core::default(), None);
+        let _ = app.update(Message::ToggleContext(ContextPage::ViewSettings));
+        assert!(app.core.window.show_context);
+        assert_eq!(app.context_page, ContextPage::ViewSettings);
+        let _ = app.update(Message::ToggleContext(ContextPage::About));
+        assert!(app.core.window.show_context);
+        assert_eq!(app.context_page, ContextPage::About);
+        let _ = app.update(Message::ToggleContext(ContextPage::About));
+        assert!(!app.core.window.show_context);
+    }
+
+    #[test]
+    fn view_settings_update_the_reader() {
+        let blocks = cosmic_markdown::parse("# Title", &mut |_| None).unwrap();
+        let (mut app, _) = App::init(Core::default(), None);
+        app.reader = Some(Reader::new(blocks));
+        let _ = app.update(Message::TextSize(20.0));
+        let _ = app.update(Message::Spread(DualPageMode::On));
+        let _ = app.update(Message::SetPaginated(true));
+        let _ = app.update(Message::SetPaginated(true));
+        let reader = app.reader.as_ref().unwrap();
+        assert_eq!(reader.font_size, 20.0);
+        assert_eq!(reader.spread, DualPageMode::On);
+        assert!(!reader.scrolling);
+        let _ = app.update(Message::SetPaginated(false));
+        let _ = app.update(Message::SetPaginated(false));
+        assert!(app.reader.as_ref().unwrap().scrolling);
+    }
 
     #[test]
     fn contents_tree_collapses_only_headings_with_children() {
@@ -866,8 +953,9 @@ mod tests {
 
     #[tokio::test]
     async fn reader_with_contents_golden() {
+        let _guard = GOLDEN_LOCK.lock().unwrap();
         cosmic_golden::init();
-        i18n::init();
+        i18n::select_languages(&["en".parse().unwrap()]);
         let source = include_str!("../fixtures/concepts.md");
         let blocks = cosmic_markdown::parse(source, &mut |_| None).unwrap();
         let (mut app, _) = App::init(Core::default(), None);
@@ -892,6 +980,60 @@ mod tests {
         cosmic_golden::assert_snapshot!("markdown_menus", header.into(), 500, 48);
         let controls = widget::Row::with_children(app.header_end()).spacing(8);
         cosmic_golden::assert_snapshot!("markdown_header_controls", controls.into(), 600, 48);
+    }
+
+    #[tokio::test]
+    async fn view_settings_goldens_in_all_locales() {
+        let _guard = GOLDEN_LOCK.lock().unwrap();
+        cosmic_golden::init();
+        for language in ["en", "fr", "nl"] {
+            i18n::select_languages(&[language.parse().unwrap()]);
+            let blocks = cosmic_markdown::parse("# Title", &mut |_| None).unwrap();
+            let (mut app, _) = App::init(Core::default(), None);
+            app.reader = Some(Reader::new(blocks));
+            let _ = app.update(Message::ToggleContext(ContextPage::ViewSettings));
+            for scrolling in [true, false] {
+                app.reader.as_mut().unwrap().scrolling = scrolling;
+                let context = app.context_drawer().expect("view settings drawer");
+                let drawer: Element<'_, Message> = widget::ContextDrawer::new_inner(
+                    context.title,
+                    context.actions,
+                    context.header,
+                    context.footer,
+                    context.content,
+                    context.on_close,
+                    420.0,
+                )
+                .into();
+                let mode = if scrolling { "scroll" } else { "pages" };
+                cosmic_golden::assert_snapshot!(
+                    &format!("markdown_settings_{language}_{mode}"),
+                    drawer,
+                    420,
+                    600
+                );
+                if language == "fr" && !scrolling {
+                    let context = app.context_drawer().expect("view settings drawer");
+                    let narrow: Element<'_, Message> = widget::ContextDrawer::new_inner(
+                        context.title,
+                        context.actions,
+                        context.header,
+                        context.footer,
+                        context.content,
+                        context.on_close,
+                        320.0,
+                    )
+                    .into();
+                    cosmic_golden::assert_snapshot!(
+                        "markdown_settings_fr_narrow",
+                        narrow,
+                        320,
+                        600
+                    );
+                }
+            }
+        }
+        i18n::select_languages(&["en".parse().unwrap()]);
     }
 }
 mod i18n;
