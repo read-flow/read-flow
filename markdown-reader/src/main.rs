@@ -417,11 +417,11 @@ impl Application for App {
     fn header_end(&self) -> Vec<Element<'_, Message>> {
         self.reader.as_ref().map_or_else(Vec::new, |r| {
             vec![
-                widget::button::standard("−")
+                widget::button::icon(widget::icon::from_name("list-remove-symbolic").size(16))
                     .tooltip(fl!("decrease-size"))
                     .on_press(Message::TextSize((r.font_size - 1.0).max(10.0)))
                     .into(),
-                widget::button::standard("+")
+                widget::button::icon(widget::icon::from_name("list-add-symbolic").size(16))
                     .tooltip(fl!("increase-size"))
                     .on_press(Message::TextSize((r.font_size + 1.0).min(32.0)))
                     .into(),
@@ -890,6 +890,8 @@ mod tests {
         cosmic_golden::assert_snapshot!("markdown_contents_expanded", expanded.into(), 1000, 700);
         let header = widget::Row::with_children(app.header_start()).spacing(8);
         cosmic_golden::assert_snapshot!("markdown_menus", header.into(), 500, 48);
+        let controls = widget::Row::with_children(app.header_end()).spacing(8);
+        cosmic_golden::assert_snapshot!("markdown_header_controls", controls.into(), 600, 48);
     }
 }
 mod i18n;

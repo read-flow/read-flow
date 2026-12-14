@@ -17,6 +17,7 @@ workspace crates may carry their own versions; see [RELEASING.md](RELEASING.md).
 ### Changed
 
 - Use COSMIC menus and a collapsible navigation sidebar in the standalone Markdown reader.
+- Use icon buttons for the Markdown reader’s text-size controls.
 
 ### Fixed
 
