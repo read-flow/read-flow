@@ -12,9 +12,14 @@ workspace crates may carry their own versions; see [RELEASING.md](RELEASING.md).
 
 ### Added
 
+- Add a standalone COSMIC Markdown reader with scrolling and paginated layouts.
+
 ### Changed
 
 ### Fixed
+
+- Improve the contrast of inline code in the COSMIC EPUB and Markdown readers.
+- Preserve nested lists and resolve images with matching descriptions independently.
 
 ## [0.7.1] - 2026-11-25
 

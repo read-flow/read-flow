@@ -138,7 +138,10 @@ fn resolve_svg_blocks(blocks: &mut Vec<ContentBlock>, chapter_href: &str, doc: &
 }
 
 /// Collect stable image handles keyed by data pointer, recursing into nested blocks.
-fn collect_image_handles(blocks: &[ContentBlock], map: &mut HashMap<usize, widget::image::Handle>) {
+pub fn collect_image_handles(
+    blocks: &[ContentBlock],
+    map: &mut HashMap<usize, widget::image::Handle>,
+) {
     for block in blocks {
         match block {
             ContentBlock::Image { data, .. } if !data.is_empty() => {

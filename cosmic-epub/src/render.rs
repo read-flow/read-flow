@@ -949,13 +949,12 @@ fn style_span<'a>(
     }
     if inline.monospaced {
         s = s.font(cosmic::font::mono());
-        s = s.background(Background::Color(
-            cosmic::theme::active()
-                .cosmic()
-                .secondary(false)
-                .base
-                .into(),
-        ));
+        let theme = cosmic::theme::active();
+        let background = theme.cosmic().secondary(false);
+        s = s.background(Background::Color(background.base.into()));
+        if color.is_none() {
+            s = s.color(background.on);
+        }
     }
     if let Some([r, g, b]) = color {
         s = s.color(cosmic::iced::Color::from_rgb8(r, g, b));

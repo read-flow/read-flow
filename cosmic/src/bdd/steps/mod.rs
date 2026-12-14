@@ -28,6 +28,7 @@ mod online_library_manage_catalogs;
 mod online_library_search;
 mod reading_epub_viewer;
 mod reading_image_viewer;
+mod reading_markdown_viewer;
 mod reading_pdf_viewer;
 mod reading_progress;
 mod reading_status;

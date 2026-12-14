@@ -1,0 +1,15 @@
+app-title = Lecteur Markdown
+open = Ouvrir
+contents = Sommaire
+pages = Pages
+scroll = Défilement
+automatic = Automatique
+single = Une page
+dual = Deux pages
+back = Retour au document
+open-markdown = Ouvrir un fichier Markdown…
+about = À propos
+repository = Dépôt
+copy-code = Copier le code
+decrease-size = Réduire la taille du texte
+increase-size = Agrandir la taille du texte

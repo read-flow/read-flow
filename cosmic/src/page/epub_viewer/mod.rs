@@ -820,7 +820,7 @@ impl EpubViewer {
         }
 
         PageView {
-            chapter,
+            blocks: chapter.blocks(),
             context: self.page_render_context(chapter, 0.0),
             layout: self.pagination_cache.get(&self.active_chapter),
             current_page: self.current_page,

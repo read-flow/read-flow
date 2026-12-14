@@ -1,0 +1,15 @@
+app-title = Markdown-lezer
+open = Openen
+contents = Inhoud
+pages = Pagina’s
+scroll = Scrollen
+automatic = Automatisch
+single = Eén pagina
+dual = Twee pagina’s
+back = Terug naar document
+open-markdown = Markdown openen…
+about = Over
+repository = Repository
+copy-code = Code kopiëren
+decrease-size = Tekst verkleinen
+increase-size = Tekst vergroten

@@ -1,0 +1,30 @@
+[package]
+name = "cosmic-markdown-reader"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT"
+repository = "https://github.com/read-flow/read-flow"
+
+[dependencies]
+cosmic-markdown = { path = "../cosmic-markdown" }
+cosmic-epub = { path = "../cosmic-epub" }
+epub = { path = "../epub" }
+i18n-embed = { workspace = true, features = ["fluent-system", "desktop-requester"] }
+i18n-embed-fl.workspace = true
+libcosmic = { workspace = true, features = ["about", "wgpu"] }
+open.workspace = true
+percent-encoding = "2"
+reqwest = { workspace = true, features = ["blocking", "rustls"] }
+rfd.workspace = true
+rust-embed.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+tracing-subscriber = { workspace = true, features = ["std", "fmt", "json", "env-filter", "ansi"] }
+url.workspace = true
+
+[dev-dependencies]
+cosmic-golden.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }

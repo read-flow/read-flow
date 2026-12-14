@@ -1,0 +1,15 @@
+app-title = Markdown Reader
+open = Open
+contents = Contents
+pages = Pages
+scroll = Scroll
+automatic = Automatic
+single = One page
+dual = Two pages
+back = Back to document
+open-markdown = Open Markdown…
+about = About
+repository = Repository
+copy-code = Copy code
+decrease-size = Decrease text size
+increase-size = Increase text size

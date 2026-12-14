@@ -8,9 +8,66 @@ use super::util::plain_text_from_spans;
 use super::util::trim_spans;
 use crate::content::block::BlockStyle;
 use crate::content::block::ContentBlock;
+use crate::content::block::InlineStyle;
 use crate::content::block::ListItem;
 use crate::content::block::TableCell;
 use crate::content::block::TextSpan;
+
+fn append_list_paragraphs(
+    mut text: String,
+    mut spans: Vec<TextSpan>,
+    children: Vec<ContentBlock>,
+) -> (String, Vec<TextSpan>) {
+    let mut append = |value: String, child_spans: Vec<TextSpan>| {
+        if !text.is_empty() {
+            text.push('\n');
+            spans.push(TextSpan {
+                text: "\n".into(),
+                style: InlineStyle::default(),
+                link: None,
+                color: None,
+                font_size_em: None,
+            });
+        }
+        text.push_str(&value);
+        if child_spans.is_empty() {
+            spans.push(TextSpan {
+                text: value,
+                style: InlineStyle::default(),
+                link: None,
+                color: None,
+                font_size_em: None,
+            });
+        } else {
+            spans.extend(child_spans);
+        }
+    };
+    for child in children {
+        if let ContentBlock::Paragraph { text, spans, .. } = child {
+            append(text, spans);
+        }
+    }
+    (text, spans)
+}
+
+fn flush_list_items(entry: &mut StackEntry) {
+    if entry.list_items.is_empty() {
+        return;
+    }
+    let items = std::mem::take(&mut entry.list_items);
+    let block = if entry.tag == "ol" {
+        ContentBlock::OrderedList {
+            start: entry
+                .ol_start
+                .saturating_add(entry.list_count.saturating_sub(items.len()) as u32),
+            items,
+        }
+    } else {
+        ContentBlock::UnorderedList { items }
+    };
+    entry.children.push(block);
+    entry.children_paths.push(Vec::new());
+}
 
 /// Compute the DOM node path for the element represented by `entry`, relative
 /// to the content document root (i.e. starting from `<html>`'s children).
@@ -90,13 +147,13 @@ pub(super) fn handle_end_tag(state: &mut SinkState, tag_name: &str, entry: Stack
     let in_pre = tag_name == "pre" || in_preformatted(&state.stack);
     let (text, spans) = if in_pre {
         let text = plain_text_from_spans(&entry.spans);
-        (text, entry.spans)
+        (text, std::mem::take(&mut entry.spans))
     } else {
         let text = plain_text_from_spans(&entry.spans).trim().to_string();
         let spans = if text.is_empty() {
             Vec::new()
         } else {
-            trim_spans(entry.spans)
+            trim_spans(std::mem::take(&mut entry.spans))
         };
         (text, spans)
     };
@@ -196,12 +253,15 @@ pub(super) fn handle_end_tag(state: &mut SinkState, tag_name: &str, entry: Stack
             }
         }
         "ul" => {
-            if !entry.list_items.is_empty() {
-                Some(ContentBlock::UnorderedList {
-                    items: entry.list_items,
-                })
-            } else if !entry.children.is_empty() {
-                // Footnote blocks collected from <li> elements inside a footnote container
+            if !entry.children.is_empty() && !entry.list_items.is_empty() {
+                flush_list_items(&mut entry);
+            }
+            if !entry.children.is_empty() {
+                for child_path in &mut entry.children_paths {
+                    if child_path.is_empty() {
+                        *child_path = path.clone();
+                    }
+                }
                 promote_to_parent(
                     state,
                     path.clone(),
@@ -212,18 +272,24 @@ pub(super) fn handle_end_tag(state: &mut SinkState, tag_name: &str, entry: Stack
                     Vec::new(),
                 );
                 None
+            } else if !entry.list_items.is_empty() {
+                Some(ContentBlock::UnorderedList {
+                    items: entry.list_items,
+                })
             } else {
                 None
             }
         }
         "ol" => {
-            if !entry.list_items.is_empty() {
-                Some(ContentBlock::OrderedList {
-                    start: entry.ol_start,
-                    items: entry.list_items,
-                })
-            } else if !entry.children.is_empty() {
-                // Footnote blocks collected from <li> elements inside a footnote container
+            if !entry.children.is_empty() && !entry.list_items.is_empty() {
+                flush_list_items(&mut entry);
+            }
+            if !entry.children.is_empty() {
+                for child_path in &mut entry.children_paths {
+                    if child_path.is_empty() {
+                        *child_path = path.clone();
+                    }
+                }
                 promote_to_parent(
                     state,
                     path.clone(),
@@ -234,6 +300,11 @@ pub(super) fn handle_end_tag(state: &mut SinkState, tag_name: &str, entry: Stack
                     Vec::new(),
                 );
                 None
+            } else if !entry.list_items.is_empty() {
+                Some(ContentBlock::OrderedList {
+                    start: entry.ol_start,
+                    items: entry.list_items,
+                })
             } else {
                 None
             }
@@ -256,11 +327,26 @@ pub(super) fn handle_end_tag(state: &mut SinkState, tag_name: &str, entry: Stack
                     parent.children.push(ContentBlock::Footnote { id, blocks });
                 }
             } else if let Some(parent) = state.stack.last_mut() {
+                let mut children = entry.children.into_iter().peekable();
+                let mut paragraphs = Vec::new();
+                while matches!(children.peek(), Some(ContentBlock::Paragraph { .. })) {
+                    paragraphs.push(children.next().expect("peeked child"));
+                }
+                let nested: Vec<_> = children.collect();
+                let (text, spans) = append_list_paragraphs(text, spans, paragraphs);
                 parent.list_items.push(ListItem {
                     text,
                     spans,
                     style: block_style,
                 });
+                parent.list_count += 1;
+                if !nested.is_empty() {
+                    flush_list_items(parent);
+                    parent
+                        .children
+                        .push(ContentBlock::BlockQuote { children: nested });
+                    parent.children_paths.push(Vec::new());
+                }
             }
             None
         }

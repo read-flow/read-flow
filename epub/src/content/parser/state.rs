@@ -23,6 +23,7 @@ pub(super) struct StackEntry {
     /// Node paths parallel to `children` — the DOM path for each child block.
     pub(super) children_paths: Vec<Vec<u32>>,
     pub(super) list_items: Vec<ListItem>,
+    pub(super) list_count: usize,
     /// This element's 0-based index among its parent's element children.
     /// Set by `SinkState::push_element` when the element is pushed onto the stack.
     pub(super) element_child_index: u32,
@@ -73,6 +74,7 @@ impl StackEntry {
             children: Vec::new(),
             children_paths: Vec::new(),
             list_items: Vec::new(),
+            list_count: 0,
             element_child_index: 0,
             ol_start: 1,
             spans: Vec::new(),
@@ -114,7 +116,7 @@ pub(super) struct SinkState {
     /// DOM node paths parallel to `output` — one path per top-level block.
     pub(super) output_block_paths: Vec<Vec<u32>>,
     pub(super) skip_depth: usize,
-    pub(super) base_href: String,
+    pub(super) base_href: Option<String>,
     /// Images collected during parsing, keyed to their position in the output.
     /// Each entry is `(block_index_path, pending_image)` where block_index_path
     /// identifies where in the output tree the placeholder lives.
@@ -140,14 +142,14 @@ pub(super) struct ContentSink {
 }
 
 impl ContentSink {
-    pub(super) fn new(base_href: &str, stylesheet: StyleSheet) -> Self {
+    pub(super) fn new(base_href: Option<&str>, stylesheet: StyleSheet) -> Self {
         ContentSink {
             state: RefCell::new(SinkState {
                 stack: vec![StackEntry::new("root")],
                 output: Vec::new(),
                 output_block_paths: Vec::new(),
                 skip_depth: 0,
-                base_href: base_href.to_string(),
+                base_href: base_href.map(str::to_owned),
                 pending_images: Vec::new(),
                 image_counter: 0,
                 stylesheet,

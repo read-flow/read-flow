@@ -82,6 +82,22 @@ fn handle_start_tag_inner(
         return;
     }
 
+    if tag_name == "input" {
+        state.count_element_child();
+        if find_attr(attrs, "type").as_deref() == Some("checkbox")
+            && let Some(entry) = state.stack.last_mut()
+        {
+            entry
+                .text
+                .push_str(if find_attr(attrs, "checked").is_some() {
+                    "☑ "
+                } else {
+                    "☐ "
+                });
+        }
+        return;
+    }
+
     // Handle <svg> tags - start accumulating SVG content
     if tag_name == "svg" {
         handle_svg_start(state, tag_name, attrs, self_closing);
@@ -202,24 +218,29 @@ fn handle_img(state: &mut SinkState, attrs: &[html5ever::Attribute]) {
     let alt = find_attr(attrs, "alt").unwrap_or_default();
 
     if let Some(src) = src {
-        let base = base_dir(&state.base_href);
-        let resolved = resolve_href(base, &src);
+        let resolved = state
+            .base_href
+            .as_deref()
+            .map_or_else(|| src.clone(), |href| resolve_href(base_dir(href), &src));
         let media_type = guess_media_type(&resolved);
 
         // Insert a placeholder block and record it for later resolution
         let id = state.image_counter;
         state.image_counter += 1;
+        // The placeholder carries an internal id until resolution, so equal
+        // alt text on different images cannot associate them with the wrong URL.
+        let placeholder_alt = format!("\0{id}");
 
         let placeholder = if media_type == "image/svg+xml" {
             ContentBlock::Svg {
-                alt: alt.clone(),
+                alt: placeholder_alt.clone(),
                 content: String::new(), // Will be loaded during resolution
                 style: BlockStyle::default(),
                 aspect_ratio: None, // Set during resolution
             }
         } else {
             ContentBlock::Image {
-                alt: alt.clone(),
+                alt: placeholder_alt,
                 data: Vec::new(),
                 media_type,
                 natural_width: 0, // Set during resolution

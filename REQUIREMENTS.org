@@ -481,6 +481,11 @@ per book. Restore the reading position, show the table of contents,
 adjust text size, and select one page, two pages, or automatic layout.
 The reader uses the shared =cosmic-epub= rendering and pagination crate.
 
+*** DONE Standalone COSMIC Markdown reader
+Open local Markdown files in a standalone COSMIC reader, with heading navigation,
+scrolling and paginated layouts. The shared =cosmic-markdown= crate parses
+CommonMark and GitHub-flavored Markdown and renders it using COSMIC widgets.
+
 *** TODO Per-extension viewer configuration
 Generalize the EPUB-only viewer-backend choice into a per-extension →
 viewer-backend mapping (config schema + Preferences UI), so any

@@ -328,7 +328,7 @@ impl Reader {
             return widget::text::body("This EPUB has no readable chapters.").into();
         };
         PageView {
-            chapter,
+            blocks: chapter.blocks(),
             context: Self::context(chapter, self.font_size, 0.0),
             layout: self.layout.as_ref(),
             current_page: 0,

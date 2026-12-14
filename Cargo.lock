@@ -1463,8 +1463,36 @@ dependencies = [
 name = "cosmic-markdown"
 version = "0.7.1"
 dependencies = [
+ "cosmic-epub",
+ "cosmic-golden",
  "epub",
+ "libcosmic",
  "markdown",
+ "tokio",
+]
+
+[[package]]
+name = "cosmic-markdown-reader"
+version = "0.7.1"
+dependencies = [
+ "cosmic-epub",
+ "cosmic-golden",
+ "cosmic-markdown",
+ "epub",
+ "i18n-embed",
+ "i18n-embed-fl",
+ "libcosmic",
+ "open",
+ "percent-encoding",
+ "reqwest",
+ "rfd",
+ "rust-embed",
+ "sha2 0.11.1",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
 ]
 
 [[package]]
@@ -6326,6 +6354,7 @@ dependencies = [
  "clap",
  "cosmic-epub",
  "cosmic-golden",
+ "cosmic-markdown",
  "cosmic-text",
  "cucumber",
  "epub",
@@ -6560,6 +6589,7 @@ checksum = "16a1cfa75cc186dd73d5818e510e042e40927bccc9c236b061cea97e1eb08029"
 dependencies = [
  "base64 0.23.1",
  "bytes",
+ "futures-channel",
  "futures-core",
  "futures-util",
  "http",

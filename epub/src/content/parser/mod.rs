@@ -114,7 +114,7 @@ impl TokenSink for ContentSink {
 /// All other public parse functions delegate here.
 fn run_parser<F>(
     xhtml: &[u8],
-    chapter_href: &str,
+    chapter_href: Option<&str>,
     stylesheet: &StyleSheet,
     resolve_image: &mut F,
 ) -> (Vec<ContentBlock>, Vec<Vec<u32>>)
@@ -153,7 +153,15 @@ pub fn parse_xhtml<F>(
 where
     F: FnMut(&str) -> Option<(Vec<u8>, String)>,
 {
-    run_parser(xhtml, chapter_href, stylesheet, resolve_image).0
+    run_parser(xhtml, Some(chapter_href), stylesheet, resolve_image).0
+}
+
+/// Parse HTML while leaving image locations unchanged for the host to resolve.
+pub fn parse_html_with_image_resolver<F>(html: &[u8], resolve_image: &mut F) -> Vec<ContentBlock>
+where
+    F: FnMut(&str) -> Option<(Vec<u8>, String)>,
+{
+    run_parser(html, None, &StyleSheet::empty(), resolve_image).0
 }
 
 /// Like [`parse_xhtml`] but also returns a parallel vector of DOM node paths,
@@ -172,7 +180,7 @@ pub fn parse_xhtml_with_paths<F>(
 where
     F: FnMut(&str) -> Option<(Vec<u8>, String)>,
 {
-    run_parser(xhtml, chapter_href, stylesheet, resolve_image)
+    run_parser(xhtml, Some(chapter_href), stylesheet, resolve_image)
 }
 
 /// Resolve embedded image references in SVG content by converting xlink:href to data URIs.
@@ -284,8 +292,19 @@ fn resolve_images<F>(
                 natural_height,
             } if data.is_empty() => {
                 // This is a placeholder — find matching pending image
-                if let Some((_, img)) = pending.iter().find(|(_, img)| img.alt == *alt) {
+                if let Some((_, img)) = pending.iter().find(|(id, _)| *alt == format!("\0{id}")) {
+                    *alt = img.alt.clone();
                     if let Some((resolved_data, resolved_mt)) = resolve_image(&img.resolved_path) {
+                        if resolved_mt == "image/svg+xml" {
+                            let svg = String::from_utf8_lossy(&resolved_data).into_owned();
+                            *block = ContentBlock::Svg {
+                                alt: img.alt.clone(),
+                                aspect_ratio: parse_viewbox_aspect_ratio(&svg),
+                                content: svg,
+                                style: BlockStyle::default(),
+                            };
+                            continue;
+                        }
                         (*natural_width, *natural_height) = decode_image_dimensions(&resolved_data);
                         *data = resolved_data;
                         *media_type = resolved_mt;
@@ -301,14 +320,23 @@ fn resolve_images<F>(
                 ..
             } if content.is_empty() => {
                 // This is a placeholder SVG from img tag - find matching pending image
-                if let Some((_, img)) = pending.iter().find(|(_, img)| img.alt == *alt) {
+                if let Some((_, img)) = pending.iter().find(|(id, _)| *alt == format!("\0{id}")) {
+                    *alt = img.alt.clone();
                     if let Some((resolved_data, resolved_mt)) = resolve_image(&img.resolved_path) {
                         if resolved_mt == "image/svg+xml" {
                             let svg_str = String::from_utf8_lossy(&resolved_data).into_owned();
                             *aspect_ratio = parse_viewbox_aspect_ratio(&svg_str);
                             *content = svg_str;
                         } else {
-                            *block = alt_text_fallback(alt);
+                            let (natural_width, natural_height) =
+                                decode_image_dimensions(&resolved_data);
+                            *block = ContentBlock::Image {
+                                alt: img.alt.clone(),
+                                data: resolved_data,
+                                media_type: resolved_mt,
+                                natural_width,
+                                natural_height,
+                            };
                         }
                     } else {
                         *block = alt_text_fallback(alt);

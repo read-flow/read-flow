@@ -10,6 +10,7 @@ pub use block::ListItem;
 pub use block::TableCell;
 pub use block::TextAlign;
 pub use block::TextSpan;
+pub use parser::parse_html_with_image_resolver;
 pub use parser::parse_xhtml;
 pub use parser::parse_xhtml_with_paths;
 pub use parser::resolve_svg_images;

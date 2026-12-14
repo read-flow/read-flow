@@ -10,8 +10,8 @@ use cosmic::iced::alignment::Horizontal;
 use cosmic::iced::alignment::Vertical;
 use cosmic::theme;
 use cosmic::widget;
+use epub::ContentBlock;
 
-use crate::EpubChapter;
 use crate::measure::BlockMeasurer;
 use crate::pagination::BlockCut;
 use crate::pagination::PageAnchor;
@@ -56,7 +56,7 @@ pub enum PageViewMessage {
 
 /// A chapter and the current state used to draw its page or spread.
 pub struct PageView<'a> {
-    pub chapter: &'a EpubChapter,
+    pub blocks: &'a [ContentBlock],
     pub context: RenderContext<'a>,
     pub layout: Option<&'a PaginationLayout>,
     pub current_page: usize,
@@ -74,7 +74,7 @@ impl<'a> PageView<'a> {
         highlight_at: impl Fn(usize) -> BlockHighlight + Copy + 'a,
     ) -> Element<'a, PageViewMessage> {
         let Self {
-            chapter,
+            blocks,
             context,
             layout,
             current_page,
@@ -120,7 +120,7 @@ impl<'a> PageView<'a> {
                     }
                     _ => {
                         computed_layout = paginate_blocks(
-                            chapter.blocks(),
+                            blocks,
                             ch,
                             cw,
                             space_xxs as f32,
@@ -148,9 +148,7 @@ impl<'a> PageView<'a> {
                     let mut column = widget::Column::new().spacing(space_xxs).width(Length::Fill);
                     if let Some(range) = page_range {
                         let block_count = range.end - range.start;
-                        for (i, block) in
-                            chapter.blocks()[range.start..range.end].iter().enumerate()
-                        {
+                        for (i, block) in blocks[range.start..range.end].iter().enumerate() {
                             let abs_idx = range.start + i;
                             let highlight = highlight_at(abs_idx);
                             let from = if i == 0 {
