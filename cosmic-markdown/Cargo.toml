@@ -1,0 +1,10 @@
+[package]
+name = "cosmic-markdown"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT"
+
+[dependencies]
+epub = { path = "../epub" }
+markdown = "1.0.0"
