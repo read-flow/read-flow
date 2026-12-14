@@ -1,5 +1,8 @@
 app-title = Markdown Reader
 open = Open
+menu-file = File
+menu-view = View
+toggle-contents = Toggle contents
 contents = Contents
 pages = Pages
 scroll = Scroll

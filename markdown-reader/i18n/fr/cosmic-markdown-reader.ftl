@@ -1,5 +1,8 @@
 app-title = Lecteur Markdown
 open = Ouvrir
+menu-file = Fichier
+menu-view = Affichage
+toggle-contents = Afficher ou masquer le sommaire
 contents = Sommaire
 pages = Pages
 scroll = Défilement

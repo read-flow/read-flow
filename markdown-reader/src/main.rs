@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+use std::collections::HashSet;
 use std::io::Read;
 use std::path::Path;
 use std::path::PathBuf;
@@ -23,12 +25,15 @@ use cosmic::iced::keyboard::Key;
 use cosmic::iced::keyboard::key::Named;
 use cosmic::widget;
 use cosmic::widget::about::About;
+use cosmic::widget::menu;
 use cosmic_epub::page_view::DualPageMode;
 use cosmic_epub::page_view::PageViewMessage;
 use cosmic_epub::render::BookImage;
 use cosmic_epub::render::RenderMessage;
 use cosmic_markdown::reader::Reader;
 use cosmic_markdown::reader::ReaderMessage;
+use read_flow_widgets::NavTree;
+use read_flow_widgets::nav_items_from_depths;
 use sha2::Digest;
 use sha2::Sha256;
 
@@ -46,22 +51,59 @@ enum Message {
     ToggleLayout,
     TextSize(f32),
     SelectHeading(usize),
+    SelectContents(usize),
     ToggleContents,
+    ToggleContentsBranch(usize),
     Spread(usize),
     CloseImage,
     ToggleAbout,
     LaunchUrl(String),
 }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum MenuAction {
+    Open,
+    Contents,
+    About,
+}
+
+impl menu::action::MenuAction for MenuAction {
+    type Message = Message;
+
+    fn message(&self) -> Message {
+        match self {
+            Self::Open => Message::Open,
+            Self::Contents => Message::ToggleContents,
+            Self::About => Message::ToggleAbout,
+        }
+    }
+}
+
 struct App {
     core: Core,
     reader: Option<Reader>,
     path: Option<PathBuf>,
     error: Option<String>,
     show_contents: bool,
+    show_condensed_contents: bool,
+    collapsed_contents: HashSet<usize>,
+    selected_contents: Option<usize>,
+    key_binds: HashMap<menu::KeyBind, MenuAction>,
     image: Option<BookImage>,
     scroll_y: f32,
     about: About,
     load_generation: u64,
+}
+
+fn collapsed_branches(depths: impl Iterator<Item = usize>) -> HashSet<usize> {
+    let mut depths = depths.enumerate().peekable();
+    let mut collapsed = HashSet::new();
+    while let Some((index, depth)) = depths.next() {
+        if depths.peek().is_some_and(|(_, next)| *next > depth) {
+            collapsed.insert(index);
+        }
+    }
+    collapsed
 }
 
 fn position_key(path: &Path) -> String {
@@ -242,6 +284,16 @@ impl Application for App {
             path: None,
             error: None,
             show_contents: true,
+            show_condensed_contents: false,
+            collapsed_contents: HashSet::new(),
+            selected_contents: None,
+            key_binds: HashMap::from([(
+                menu::KeyBind {
+                    modifiers: vec![menu::key_bind::Modifier::Ctrl],
+                    key: Key::Character("o".into()),
+                },
+                MenuAction::Open,
+            )]),
             image: None,
             scroll_y: 0.0,
             load_generation: 0,
@@ -258,17 +310,89 @@ impl Application for App {
         (app, task)
     }
     fn header_start(&self) -> Vec<Element<'_, Message>> {
-        vec![
-            widget::button::standard(fl!("open"))
-                .on_press(Message::Open)
+        let has_contents = self
+            .reader
+            .as_ref()
+            .is_some_and(|reader| reader.headings().next().is_some());
+        let mut view = Vec::new();
+        if has_contents {
+            view.push(menu::Item::Button(
+                fl!("contents"),
+                None,
+                MenuAction::Contents,
+            ));
+        }
+        view.push(menu::Item::Button(fl!("about"), None, MenuAction::About));
+        let menus = menu::bar(vec![
+            menu::Tree::with_children(
+                Element::from(menu::root(fl!("menu-file"))),
+                menu::items(
+                    &self.key_binds,
+                    vec![menu::Item::Button(fl!("open"), None, MenuAction::Open)],
+                ),
+            ),
+            menu::Tree::with_children(
+                Element::from(menu::root(fl!("menu-view"))),
+                menu::items(&self.key_binds, view),
+            ),
+        ]);
+        let mut controls = vec![menus.into()];
+        if has_contents {
+            let shown = if self.core.is_condensed() {
+                self.show_condensed_contents
+            } else {
+                self.show_contents
+            };
+            let icon = if shown {
+                "navbar-open-symbolic"
+            } else {
+                "navbar-closed-symbolic"
+            };
+            controls.insert(
+                0,
+                widget::button::icon(widget::icon::from_name(icon).size(16))
+                    .tooltip(fl!("toggle-contents"))
+                    .on_press(Message::ToggleContents)
+                    .into(),
+            );
+        }
+        controls
+    }
+
+    fn nav_bar(&self) -> Option<Element<'_, Action<Message>>> {
+        let condensed = self.core.is_condensed();
+        let visible = if condensed {
+            self.show_condensed_contents
+        } else {
+            self.show_contents
+        };
+        let reader = self.reader.as_ref().filter(|reader| {
+            visible && self.image.is_none() && reader.headings().next().is_some()
+        })?;
+        let entries: Vec<_> = reader
+            .headings()
+            .map(|(_, level, title)| (usize::from(level), title))
+            .collect();
+        let items = nav_items_from_depths(
+            &entries,
+            &self.collapsed_contents,
+            self.selected_contents,
+            Message::SelectContents,
+            Message::ToggleContentsBranch,
+        );
+        let tree = items
+            .into_iter()
+            .fold(NavTree::new().without_icon_placeholders(), NavTree::push);
+        Some(
+            widget::container(tree.view_with_spacing(0, 16.0).map(Action::App))
+                .width(if condensed {
+                    Length::Fill
+                } else {
+                    Length::Fixed(280.0)
+                })
+                .height(Length::Fill)
                 .into(),
-            widget::button::standard(fl!("contents"))
-                .on_press(Message::ToggleContents)
-                .into(),
-            widget::button::standard(fl!("about"))
-                .on_press(Message::ToggleAbout)
-                .into(),
-        ]
+        )
     }
     fn context_drawer(&self) -> Option<context_drawer::ContextDrawer<'_, Message>> {
         self.core.window.show_context.then(|| {
@@ -346,26 +470,17 @@ impl Application for App {
         if let Some(error) = &self.error {
             col = col.push(widget::text::body(error));
         }
+        if self.core.is_condensed()
+            && self.show_condensed_contents
+            && self
+                .reader
+                .as_ref()
+                .is_some_and(|reader| reader.headings().next().is_some())
+        {
+            return widget::Space::new().into();
+        }
         if let Some(reader) = &self.reader {
-            let mut row = widget::Row::new().height(Length::Fill);
-            if self.show_contents {
-                let mut contents = widget::Column::new().width(240).spacing(4);
-                for (index, level, title) in reader.headings() {
-                    contents = contents.push(
-                        widget::container(
-                            widget::button::text(title)
-                                .tooltip(title)
-                                .on_press(Message::SelectHeading(index)),
-                        )
-                        .padding(cosmic::iced::Padding {
-                            left: (level.saturating_sub(1) as f32 * 10.0).min(60.0),
-                            ..Default::default()
-                        }),
-                    );
-                }
-                row = row.push(widget::scrollable(contents).height(Length::Fill));
-            }
-            col = col.push(row.push(reader.view().map(Message::Reader)));
+            col = col.push(reader.view().map(Message::Reader));
         } else {
             col = col.push(widget::button::suggested(fl!("open-markdown")).on_press(Message::Open));
         }
@@ -405,6 +520,10 @@ impl Application for App {
                 self.save_position();
                 let mut reader = Reader::new(blocks);
                 reader.copy_code_label = || fl!("copy-code");
+                self.collapsed_contents =
+                    collapsed_branches(reader.headings().map(|(_, level, _)| usize::from(level)));
+                self.selected_contents = None;
+                self.show_condensed_contents = false;
                 self.scroll_y = 0.0;
                 if let Ok(config) = Config::new_state(Self::APP_ID, 1) {
                     if let Some((block, child, char_offset, y, scrolling)) =
@@ -453,8 +572,22 @@ impl Application for App {
                 }
                 self.save_position();
             }
-            Message::ToggleContents => self.show_contents = !self.show_contents,
-            Message::ToggleAbout => self.set_show_context(!self.core.window.show_context),
+            Message::ToggleContents => {
+                if self.core.is_condensed() {
+                    self.show_condensed_contents = !self.show_condensed_contents;
+                } else {
+                    self.show_contents = !self.show_contents;
+                }
+            }
+            Message::ToggleContentsBranch(index) => {
+                if !self.collapsed_contents.remove(&index) {
+                    self.collapsed_contents.insert(index);
+                }
+            }
+            Message::ToggleAbout => {
+                self.show_condensed_contents = false;
+                self.set_show_context(!self.core.window.show_context);
+            }
             Message::LaunchUrl(url) => {
                 if let Err(error) = open::that_detached(url) {
                     self.error = Some(error.to_string());
@@ -466,7 +599,22 @@ impl Application for App {
                 }
             }
             Message::CloseImage => self.image = None,
+            Message::SelectContents(index) => {
+                let block = self
+                    .reader
+                    .as_ref()
+                    .and_then(|reader| reader.headings().nth(index).map(|(block, _, _)| block));
+                if let Some(block) = block {
+                    self.selected_contents = Some(index);
+                    self.show_condensed_contents = false;
+                    return self.update(Message::SelectHeading(block));
+                }
+            }
             Message::SelectHeading(index) => {
+                self.selected_contents = self
+                    .reader
+                    .as_ref()
+                    .and_then(|reader| reader.headings().position(|(block, _, _)| block == index));
                 if let Some(r) = &mut self.reader {
                     let y = r.select_block(index);
                     let scrolling = r.scrolling;
@@ -580,6 +728,52 @@ mod tests {
     use super::*;
 
     #[test]
+    fn contents_tree_collapses_only_headings_with_children() {
+        assert_eq!(
+            collapsed_branches([1, 3, 4, 1, 2, 1].into_iter()),
+            HashSet::from([0, 1, 3])
+        );
+    }
+
+    #[test]
+    fn selecting_contents_uses_heading_order_not_block_index() {
+        let blocks =
+            cosmic_markdown::parse("# First\n\nA paragraph.\n\n## Second", &mut |_| None).unwrap();
+        let (mut app, _) = App::init(Core::default(), None);
+        let mut reader = Reader::new(blocks);
+        reader.scrolling = false;
+        app.reader = Some(reader);
+        let _ = app.update(Message::SelectContents(1));
+        assert_eq!(app.reader.as_ref().unwrap().anchor.block, 2);
+        assert_eq!(app.selected_contents, Some(1));
+    }
+
+    #[test]
+    fn contents_branches_toggle_without_changing_the_selected_heading() {
+        let (mut app, _) = App::init(Core::default(), None);
+        app.collapsed_contents.insert(1);
+        app.selected_contents = Some(2);
+        let _ = app.update(Message::ToggleContentsBranch(1));
+        assert!(!app.collapsed_contents.contains(&1));
+        assert_eq!(app.selected_contents, Some(2));
+        let _ = app.update(Message::ToggleContentsBranch(1));
+        assert!(app.collapsed_contents.contains(&1));
+    }
+
+    #[test]
+    fn sidebar_requires_headings_and_can_be_hidden() {
+        let (mut app, _) = App::init(Core::default(), None);
+        let blocks = cosmic_markdown::parse("A paragraph.", &mut |_| None).unwrap();
+        app.reader = Some(Reader::new(blocks));
+        assert!(app.nav_bar().is_none());
+        let blocks = cosmic_markdown::parse("# Heading", &mut |_| None).unwrap();
+        app.reader = Some(Reader::new(blocks));
+        assert!(app.nav_bar().is_some());
+        let _ = app.update(Message::ToggleContents);
+        assert!(app.nav_bar().is_none());
+    }
+
+    #[test]
     fn loads_local_image_relative_to_document() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir(dir.path().join("docs")).unwrap();
@@ -677,8 +871,25 @@ mod tests {
         let source = include_str!("../fixtures/concepts.md");
         let blocks = cosmic_markdown::parse(source, &mut |_| None).unwrap();
         let (mut app, _) = App::init(Core::default(), None);
-        app.reader = Some(Reader::new(blocks));
-        cosmic_golden::assert_snapshot!("markdown_with_contents", app.view(), 1000, 700);
+        let reader = Reader::new(blocks);
+        app.collapsed_contents =
+            collapsed_branches(reader.headings().map(|(_, level, _)| usize::from(level)));
+        app.reader = Some(reader);
+        let view = || {
+            widget::Row::new()
+                .push(app.nav_bar().expect("contents sidebar"))
+                .push(app.view().map(Action::App))
+                .height(Length::Fill)
+        };
+        cosmic_golden::assert_snapshot!("markdown_with_contents", view().into(), 1000, 700);
+        app.collapsed_contents.clear();
+        let expanded = widget::Row::new()
+            .push(app.nav_bar().expect("contents sidebar"))
+            .push(app.view().map(Action::App))
+            .height(Length::Fill);
+        cosmic_golden::assert_snapshot!("markdown_contents_expanded", expanded.into(), 1000, 700);
+        let header = widget::Row::with_children(app.header_start()).spacing(8);
+        cosmic_golden::assert_snapshot!("markdown_menus", header.into(), 500, 48);
     }
 }
 mod i18n;

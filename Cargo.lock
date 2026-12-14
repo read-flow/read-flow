@@ -1484,6 +1484,7 @@ dependencies = [
  "libcosmic",
  "open",
  "percent-encoding",
+ "read-flow-widgets",
  "reqwest",
  "rfd",
  "rust-embed",

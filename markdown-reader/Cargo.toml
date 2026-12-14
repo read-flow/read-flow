@@ -17,6 +17,7 @@ open.workspace = true
 percent-encoding = "2"
 reqwest = { workspace = true, features = ["blocking", "rustls"] }
 rfd.workspace = true
+read-flow-widgets = { path = "../widgets" }
 rust-embed.workspace = true
 sha2.workspace = true
 tokio = { workspace = true, features = ["rt"] }

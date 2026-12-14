@@ -1,7 +1,8 @@
 # Markdown Reader for COSMIC Desktop
 
-Open a Markdown file from the command line or use **Open** in the reader.
-The contents sidebar navigates headings. The header offers text sizing,
+Open a Markdown file from the command line or use **File → Open** in the reader.
+The contents sidebar navigates headings; use the arrows to expand or collapse
+sections. The header offers text sizing,
 continuous scrolling and single, dual or automatic page layouts. Local
 Markdown links open in the reader; web links open in the system browser.
 Local and remote images are displayed in the document.

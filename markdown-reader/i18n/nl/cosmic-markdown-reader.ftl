@@ -1,5 +1,8 @@
 app-title = Markdown-lezer
 open = Openen
+menu-file = Bestand
+menu-view = Beeld
+toggle-contents = Inhoud tonen of verbergen
 contents = Inhoud
 pages = Pagina’s
 scroll = Scrollen
