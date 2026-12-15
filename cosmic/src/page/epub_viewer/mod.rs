@@ -1812,6 +1812,7 @@ fn block_contains(block: &ContentBlock, query: &str) -> bool {
         ContentBlock::Image { alt, .. } | ContentBlock::Svg { alt, .. } => {
             alt.to_lowercase().contains(query)
         }
+        ContentBlock::LinkedImage { image, .. } => block_contains(image, query),
         ContentBlock::Anchor { .. } | ContentBlock::HorizontalRule => false,
     }
 }

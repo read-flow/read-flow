@@ -144,6 +144,9 @@ impl Reader {
                 },
                 cut: position.cut,
             };
+            if let Some(block) = chapter.blocks().get(reader.anchor.block) {
+                reader.anchor.cut = crate::pagination::normalize_cut(block, reader.anchor.cut);
+            }
         }
         reader
     }

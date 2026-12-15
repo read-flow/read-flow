@@ -93,6 +93,11 @@ pub enum ContentBlock {
         /// Natural pixel height decoded from image data; 0 if unknown.
         natural_height: u32,
     },
+    /// An image whose activation follows a link instead of opening the image viewer.
+    LinkedImage {
+        href: String,
+        image: Box<ContentBlock>,
+    },
     Svg {
         alt: String,
         content: String,

@@ -379,6 +379,42 @@ impl<'a> RenderContext<'a> {
         };
 
         match block {
+            ContentBlock::LinkedImage { href, image } => {
+                let element: Element<'_, RenderMessage> = match image.as_ref() {
+                    ContentBlock::Image { data, .. } if !data.is_empty() => {
+                        let handle = self
+                            .image_handles
+                            .get(&(data.as_ptr() as usize))
+                            .cloned()
+                            .unwrap_or_else(|| widget::image::Handle::from_bytes(data.clone()));
+                        widget::container(
+                            widget::image(handle)
+                                .width(Length::Shrink)
+                                .content_fit(cosmic::iced::ContentFit::ScaleDown),
+                        )
+                        .width(Length::Fill)
+                        .max_height(max_image_height)
+                        .align_x(Horizontal::Center)
+                        .into()
+                    }
+                    ContentBlock::Svg { content, .. } if !content.is_empty() => {
+                        let handle = widget::svg::Handle::from_memory(content.as_bytes().to_vec());
+                        widget::container(
+                            widget::svg(handle)
+                                .width(Length::Shrink)
+                                .content_fit(cosmic::iced::ContentFit::ScaleDown),
+                        )
+                        .width(Length::Fill)
+                        .max_height(max_image_height)
+                        .align_x(Horizontal::Center)
+                        .into()
+                    }
+                    _ => self.render_block_inner(image),
+                };
+                widget::mouse_area(element)
+                    .on_press(RenderMessage::FollowLink(href.clone()))
+                    .into()
+            }
             ContentBlock::Heading {
                 level,
                 spans,
@@ -1233,6 +1269,54 @@ fn search_match_background(theme: &cosmic::Theme) -> cosmic::iced::Color {
 #[cfg(test)]
 mod justification_tests {
     use super::*;
+
+    #[test]
+    fn clicking_a_linked_image_follows_its_link() {
+        use cosmic::iced::core::clipboard;
+        use cosmic::iced::core::mouse;
+        use cosmic::iced::runtime::user_interface::Cache;
+        use cosmic::iced::runtime::user_interface::UserInterface;
+        let block = ContentBlock::LinkedImage {
+            href: "https://example.com".into(),
+            image: Box::new(ContentBlock::Svg {
+                alt: "image".into(),
+                content:
+                    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"40\"></svg>"
+                        .into(),
+                style: BlockStyle::default(),
+                aspect_ratio: Some(1.0),
+            }),
+        };
+        let handles = Default::default();
+        let ctx = RenderContext {
+            justify_paragraphs: false,
+            font_size: 16.0,
+            copy_code_label: String::new,
+            family: font::Family::SansSerif,
+            max_image_height: 100.0,
+            image_handles: &handles,
+        };
+        let mut renderer = crate::measure::headless_renderer();
+        let mut ui = UserInterface::build(
+            ctx.render_block(&block, BlockHighlight::None),
+            Size::new(200.0, 100.0),
+            Cache::default(),
+            &mut renderer,
+        );
+        let mut messages = Vec::new();
+        ui.update(
+            &[cosmic::iced::Event::Mouse(mouse::Event::ButtonPressed(
+                mouse::Button::Left,
+            ))],
+            mouse::Cursor::Available(cosmic::iced::Point::new(100.0, 10.0)),
+            &mut renderer,
+            &mut clipboard::Null,
+            &mut messages,
+        );
+        assert!(
+            matches!(messages.as_slice(), [RenderMessage::FollowLink(href)] if href == "https://example.com")
+        );
+    }
 
     #[test]
     fn justification_override_preserves_explicit_center_and_right_alignment() {

@@ -66,7 +66,9 @@ fn flush_list_items(entry: &mut StackEntry) {
         ContentBlock::UnorderedList { items }
     };
     entry.children.push(block);
-    entry.children_paths.push(Vec::new());
+    entry
+        .children_paths
+        .push(entry.list_start_path.take().unwrap_or_default());
 }
 
 /// Compute the DOM node path for the element represented by `entry`, relative
@@ -117,11 +119,35 @@ pub(super) fn handle_end_tag(state: &mut SinkState, tag_name: &str, entry: Stack
     {
         let mut entry = entry;
         entry.flush_text();
+        if state.base_href.is_none() && !entry.children.is_empty() {
+            entry.flush_text_block();
+            if let Some(parent) = state.stack.last_mut() {
+                parent.flush_text_block();
+                for child in entry.children {
+                    let child = match (&entry.link, child) {
+                        (
+                            Some(href),
+                            image @ (ContentBlock::Image { .. } | ContentBlock::Svg { .. }),
+                        ) => ContentBlock::LinkedImage {
+                            href: href.clone(),
+                            image: Box::new(image),
+                        },
+                        (_, child) => child,
+                    };
+                    parent.children.push(child);
+                    parent.children_paths.push(Vec::new());
+                }
+            }
+            return;
+        }
         // Fragment-only links (e.g. href="#fn1") are footnote call-site references.
         // Wrap their visible text in square brackets so they read as "[1]" instead
         // of plain "1", making them visually distinct from surrounding prose.
         if tag_name == "a"
-            && entry.link.as_deref().is_some_and(|l| l.starts_with('#'))
+            && entry.link.as_deref().is_some_and(|link| {
+                link.starts_with('#')
+                    && (state.base_href.is_some() || link.starts_with("#user-content-fn-"))
+            })
             && !entry.spans.is_empty()
         {
             entry.spans.first_mut().unwrap().text.insert(0, '[');
@@ -187,12 +213,15 @@ pub(super) fn handle_end_tag(state: &mut SinkState, tag_name: &str, entry: Stack
                 // Build parallel block/path lists so children_paths stays in sync.
                 let mut blocks = Vec::new();
                 let mut paths: Vec<Vec<u32>> = Vec::new();
-                if !text.is_empty() {
-                    blocks.push(ContentBlock::Paragraph {
-                        text,
-                        spans,
-                        style: block_style,
-                    });
+                let mut paragraph = (!text.is_empty()).then(|| ContentBlock::Paragraph {
+                    text,
+                    spans,
+                    style: block_style,
+                });
+                if state.base_href.is_some()
+                    && let Some(paragraph) = paragraph.take()
+                {
+                    blocks.push(paragraph);
                     paths.push(path.clone());
                 }
                 let n = entry.children.len();
@@ -200,6 +229,10 @@ pub(super) fn handle_end_tag(state: &mut SinkState, tag_name: &str, entry: Stack
                 let mut cpaths = entry.children_paths;
                 cpaths.resize(n, vec![]);
                 paths.extend(cpaths);
+                if let Some(paragraph) = paragraph {
+                    blocks.push(paragraph);
+                    paths.push(path.clone());
+                }
                 paths.resize(blocks.len(), vec![]);
                 if let Some(parent) = state.stack.last_mut() {
                     parent.children.extend(blocks);
@@ -327,6 +360,14 @@ pub(super) fn handle_end_tag(state: &mut SinkState, tag_name: &str, entry: Stack
                     parent.children.push(ContentBlock::Footnote { id, blocks });
                 }
             } else if let Some(parent) = state.stack.last_mut() {
+                let nested_index = entry
+                    .children
+                    .iter()
+                    .position(|child| !matches!(child, ContentBlock::Paragraph { .. }));
+                let nested_path = nested_index
+                    .and_then(|index| entry.children_paths.get(index))
+                    .cloned()
+                    .unwrap_or_else(|| path.clone());
                 let mut children = entry.children.into_iter().peekable();
                 let mut paragraphs = Vec::new();
                 while matches!(children.peek(), Some(ContentBlock::Paragraph { .. })) {
@@ -334,6 +375,15 @@ pub(super) fn handle_end_tag(state: &mut SinkState, tag_name: &str, entry: Stack
                 }
                 let nested: Vec<_> = children.collect();
                 let (text, spans) = append_list_paragraphs(text, spans, paragraphs);
+                if parent.list_items.is_empty() {
+                    // Keep the original list path for its first segment so saved
+                    // positions from before a list was split still resolve there.
+                    let mut start = path.clone();
+                    if parent.list_count == 0 {
+                        start.pop();
+                    }
+                    parent.list_start_path = Some(start);
+                }
                 parent.list_items.push(ListItem {
                     text,
                     spans,
@@ -345,7 +395,7 @@ pub(super) fn handle_end_tag(state: &mut SinkState, tag_name: &str, entry: Stack
                     parent
                         .children
                         .push(ContentBlock::BlockQuote { children: nested });
-                    parent.children_paths.push(Vec::new());
+                    parent.children_paths.push(nested_path);
                 }
             }
             None

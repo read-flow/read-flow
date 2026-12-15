@@ -112,4 +112,25 @@ mod tests {
         .unwrap();
         assert_eq!(requested, ["first.png", "second.png"]);
     }
+
+    #[test]
+    fn ordinary_fragment_links_keep_their_label() {
+        let blocks = super::parse("Read [section](#details).", &mut |_| None).unwrap();
+        assert!(
+            matches!(&blocks[0], ContentBlock::Paragraph { text, .. } if text == "Read section.")
+        );
+    }
+
+    #[test]
+    fn inline_images_keep_their_order_and_link() {
+        let resolver = &mut |_: &str| Some((vec![1, 2, 3], "image/png".into()));
+        let blocks = super::parse("before ![image](a.png) after", resolver).unwrap();
+        assert!(matches!(&blocks[0], ContentBlock::Paragraph { text, .. } if text == "before"));
+        assert!(matches!(&blocks[1], ContentBlock::Image { data, .. } if data == &[1, 2, 3]));
+        assert!(matches!(&blocks[2], ContentBlock::Paragraph { text, .. } if text == "after"));
+        let blocks = super::parse("[![image](a.png)](https://example.com)", resolver).unwrap();
+        assert!(
+            matches!(&blocks[0], ContentBlock::LinkedImage { href, image } if href == "https://example.com" && matches!(image.as_ref(), ContentBlock::Image { data, .. } if data == &[1, 2, 3]))
+        );
+    }
 }

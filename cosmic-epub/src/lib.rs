@@ -150,6 +150,9 @@ pub fn collect_image_handles(
                     widget::image::Handle::from_bytes(data.clone()),
                 );
             }
+            ContentBlock::LinkedImage { image, .. } => {
+                collect_image_handles(std::slice::from_ref(image.as_ref()), map)
+            }
             ContentBlock::Figure { blocks, .. } => collect_image_handles(blocks, map),
             ContentBlock::BlockQuote { children } => collect_image_handles(children, map),
             ContentBlock::Footnote { blocks, .. } => collect_image_handles(blocks, map),
@@ -317,6 +320,29 @@ fn extract_attr_value<'a>(tag_content: &'a str, attr_name: &str) -> Option<&'a s
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn split_nested_list_locators_resolve_to_the_original_block() {
+        let html =
+            b"<html><body><ol><li>one<ul><li>nested</li></ul></li><li>two</li></ol></body></html>";
+        let (blocks, paths) = epub::content::parse_xhtml_with_paths(
+            html,
+            "chapter.xhtml",
+            &epub::StyleSheet::empty(),
+            &mut |_| None,
+        );
+        let chapter = EpubChapter::new(
+            "Chapter".into(),
+            "chapter.xhtml".into(),
+            blocks,
+            paths,
+            String::new(),
+        );
+        for index in 0..chapter.blocks().len() {
+            let locator = chapter.locator(0, index);
+            assert_eq!(chapter.block_index_for_path(&locator.node_path), index);
+        }
+    }
 
     #[test]
     fn cloned_chapter_keeps_its_image_handle() {

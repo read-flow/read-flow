@@ -249,6 +249,9 @@ fn handle_img(state: &mut SinkState, attrs: &[html5ever::Attribute]) {
         };
 
         if let Some(entry) = state.stack.last_mut() {
+            if state.base_href.is_none() {
+                entry.flush_text_block();
+            }
             entry.children.push(placeholder);
             entry.children_paths.push(vec![]);
         }

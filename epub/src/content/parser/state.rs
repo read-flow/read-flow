@@ -2,6 +2,7 @@ use std::cell::RefCell;
 
 use super::util::PendingImage;
 use super::util::plain_text_from_spans;
+use super::util::trim_spans;
 use crate::content::block::BlockStyle;
 use crate::content::block::ContentBlock;
 use crate::content::block::InlineStyle;
@@ -23,6 +24,7 @@ pub(super) struct StackEntry {
     /// Node paths parallel to `children` — the DOM path for each child block.
     pub(super) children_paths: Vec<Vec<u32>>,
     pub(super) list_items: Vec<ListItem>,
+    pub(super) list_start_path: Option<Vec<u32>>,
     pub(super) list_count: usize,
     /// This element's 0-based index among its parent's element children.
     /// Set by `SinkState::push_element` when the element is pushed onto the stack.
@@ -74,6 +76,7 @@ impl StackEntry {
             children: Vec::new(),
             children_paths: Vec::new(),
             list_items: Vec::new(),
+            list_start_path: None,
             list_count: 0,
             element_child_index: 0,
             ol_start: 1,
@@ -105,6 +108,22 @@ impl StackEntry {
                 color: self.span_color,
                 font_size_em: self.span_font_size_em,
             });
+        }
+    }
+
+    pub(super) fn flush_text_block(&mut self) {
+        self.flush_text();
+        let text = plain_text_from_spans(&self.spans).trim().to_owned();
+        if !text.is_empty() {
+            let spans = trim_spans(std::mem::take(&mut self.spans));
+            self.children.push(ContentBlock::Paragraph {
+                text,
+                spans,
+                style: self.block_style.clone(),
+            });
+            self.children_paths.push(Vec::new());
+        } else {
+            self.spans.clear();
         }
     }
 }

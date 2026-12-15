@@ -28,6 +28,7 @@ use cosmic::widget::about::About;
 use cosmic::widget::menu;
 use cosmic_epub::page_view::DualPageMode;
 use cosmic_epub::page_view::PageViewMessage;
+use cosmic_epub::pagination::PageAnchor;
 use cosmic_epub::render::BookImage;
 use cosmic_epub::render::RenderMessage;
 use cosmic_markdown::reader::Reader;
@@ -45,12 +46,14 @@ enum Message {
         u64,
         PathBuf,
         Option<String>,
-        Result<Vec<epub::ContentBlock>, String>,
+        Result<(Vec<epub::ContentBlock>, bool, String), String>,
     ),
+    ImagesLoaded(u64, Result<Vec<epub::ContentBlock>, String>),
     Reader(ReaderMessage),
     SetPaginated(bool),
+    RestoreScroll(PageAnchor),
     TextSize(f32),
-    SelectHeading(usize),
+    SelectHeading(PageAnchor),
     SelectContents(usize),
     ToggleContents,
     ToggleContentsBranch(usize),
@@ -140,17 +143,25 @@ fn write_position(
     config.set(&position_key(path), position)
 }
 
-fn load(path: &Path) -> Result<Vec<epub::ContentBlock>, String> {
-    let source = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+fn parse_document(
+    path: &Path,
+    source: &str,
+    fetch_remote: bool,
+) -> Result<(Vec<epub::ContentBlock>, bool), String> {
     let base = url::Url::from_file_path(path.canonicalize().map_err(|e| e.to_string())?)
         .map_err(|_| "invalid document path".to_string())?;
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(10))
         .build()
         .map_err(|e| e.to_string())?;
-    cosmic_markdown::parse(&source, &mut |location| {
+    let mut has_remote = false;
+    let blocks = cosmic_markdown::parse(source, &mut |location| {
         let url = base.join(location).ok()?;
         let (bytes, media_type) = if matches!(url.scheme(), "https" | "http") {
+            has_remote = true;
+            if !fetch_remote {
+                return None;
+            }
             let response = client
                 .get(url.clone())
                 .send()
@@ -191,7 +202,14 @@ fn load(path: &Path) -> Result<Vec<epub::ContentBlock>, String> {
         };
         Some((bytes, media_type))
     })
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    Ok((blocks, has_remote))
+}
+
+fn load_initial(path: &Path) -> Result<(Vec<epub::ContentBlock>, bool, String), String> {
+    let source = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let (blocks, has_remote) = parse_document(path, &source, false)?;
+    Ok((blocks, has_remote, source))
 }
 
 impl App {
@@ -262,7 +280,7 @@ impl App {
             async move {
                 let path = path.canonicalize().unwrap_or(path);
                 let load_path = path.clone();
-                let result = tokio::task::spawn_blocking(move || load(&load_path))
+                let result = tokio::task::spawn_blocking(move || load_initial(&load_path))
                     .await
                     .map_err(|e| e.to_string())
                     .and_then(|r| r);
@@ -561,7 +579,7 @@ impl Application for App {
             Message::Selected(Some(path)) => return self.open(path, None),
             Message::Selected(None) => {}
             Message::Loaded(generation, _, _, _) if generation != self.load_generation => {}
-            Message::Loaded(_, path, fragment, Ok(blocks)) => {
+            Message::Loaded(generation, path, fragment, Ok((blocks, has_remote, source))) => {
                 tracing::info!(blocks = blocks.len(), "opened Markdown document");
                 self.save_position();
                 let mut reader = Reader::new(blocks);
@@ -578,45 +596,90 @@ impl Application for App {
                         reader.anchor.block = block.min(reader.blocks().len().saturating_sub(1));
                         reader.anchor.cut.child = child;
                         reader.anchor.cut.char_offset = char_offset;
+                        if let Some(block) = reader.blocks().get(reader.anchor.block) {
+                            reader.anchor.cut =
+                                cosmic_epub::pagination::normalize_cut(block, reader.anchor.cut);
+                        }
                         reader.scrolling = scrolling;
                         self.scroll_y = y;
                     }
                 }
                 let target = fragment
                     .as_deref()
-                    .and_then(|fragment| reader.heading_for_fragment(fragment));
+                    .and_then(|fragment| reader.anchor_for_fragment(fragment));
                 let scrolling = reader.scrolling;
                 self.reader = Some(reader);
-                self.path = Some(path);
+                self.path = Some(path.clone());
                 self.error = None;
-                if let Some(index) = target {
-                    return Task::done(Action::App(Message::SelectHeading(index)));
+                let images = if has_remote {
+                    Task::perform(
+                        async move {
+                            tokio::task::spawn_blocking(move || {
+                                parse_document(&path, &source, true).map(|(blocks, _)| blocks)
+                            })
+                            .await
+                            .map_err(|error| error.to_string())
+                            .and_then(|result| result)
+                        },
+                        move |result| Action::App(Message::ImagesLoaded(generation, result)),
+                    )
+                } else {
+                    Task::none()
+                };
+                if let Some(anchor) = target {
+                    return Task::batch([
+                        images,
+                        Task::done(Action::App(Message::SelectHeading(anchor))),
+                    ]);
                 }
                 if scrolling && self.scroll_y > 0.0 {
-                    return cosmic::iced::widget::scrollable::scroll_to(
-                        widget::Id::new("markdown-content"),
-                        cosmic::iced::widget::scrollable::AbsoluteOffset {
-                            x: 0.0,
-                            y: self.scroll_y,
-                        }
-                        .into(),
-                    );
+                    return Task::batch([
+                        images,
+                        cosmic::iced::widget::scrollable::scroll_to(
+                            widget::Id::new("markdown-content"),
+                            cosmic::iced::widget::scrollable::AbsoluteOffset {
+                                x: 0.0,
+                                y: self.scroll_y,
+                            }
+                            .into(),
+                        ),
+                    ]);
                 }
+                return images;
             }
             Message::Loaded(_, _, _, Err(error)) => self.error = Some(error),
+            Message::ImagesLoaded(generation, _) if generation != self.load_generation => {}
+            Message::ImagesLoaded(_, Ok(blocks)) => {
+                if let Some(reader) = &mut self.reader {
+                    let anchor = if reader.scrolling {
+                        reader.anchor_at_offset(self.scroll_y)
+                    } else {
+                        reader.anchor
+                    };
+                    reader.replace_blocks(blocks);
+                    reader.anchor = anchor;
+                    let scrolling = reader.scrolling;
+                    if scrolling {
+                        return Task::done(Action::App(Message::RestoreScroll(anchor)));
+                    }
+                }
+            }
+            Message::ImagesLoaded(_, Err(error)) => {
+                tracing::warn!("could not load remote images: {error}")
+            }
             Message::SetPaginated(paginated) => {
                 if let Some(r) = &mut self.reader {
                     if r.scrolling == !paginated {
                         return Task::none();
                     }
                     if r.scrolling {
-                        r.anchor.block = r.block_at_offset(self.scroll_y);
+                        r.anchor = r.anchor_at_offset(self.scroll_y);
                     }
                     r.scrolling = !paginated;
                     if r.scrolling {
-                        let block = r.anchor.block;
+                        let anchor = r.anchor;
                         self.save_position();
-                        return Task::done(Action::App(Message::SelectHeading(block)));
+                        return Task::done(Action::App(Message::RestoreScroll(anchor)));
                     }
                 }
                 self.save_position();
@@ -653,24 +716,41 @@ impl Application for App {
                 }
             }
             Message::CloseImage => self.image = None,
-            Message::SelectContents(index) => {
-                let block = self
-                    .reader
-                    .as_ref()
-                    .and_then(|reader| reader.headings().nth(index).map(|(block, _, _)| block));
-                if let Some(block) = block {
-                    self.selected_contents = Some(index);
-                    self.show_condensed_contents = false;
-                    return self.update(Message::SelectHeading(block));
+            Message::RestoreScroll(anchor) => {
+                if let Some(reader) = &self.reader {
+                    self.scroll_y = reader.scroll_offset_for_anchor(anchor);
+                    self.save_position();
+                    return cosmic::iced::widget::scrollable::scroll_to(
+                        widget::Id::new("markdown-content"),
+                        cosmic::iced::widget::scrollable::AbsoluteOffset {
+                            x: 0.0,
+                            y: self.scroll_y,
+                        }
+                        .into(),
+                    );
                 }
             }
-            Message::SelectHeading(index) => {
-                self.selected_contents = self
-                    .reader
-                    .as_ref()
-                    .and_then(|reader| reader.headings().position(|(block, _, _)| block == index));
+            Message::SelectContents(index) => {
+                let anchor = self.reader.as_ref().and_then(|reader| {
+                    reader
+                        .heading_anchors()
+                        .nth(index)
+                        .map(|(anchor, _, _)| anchor)
+                });
+                if let Some(anchor) = anchor {
+                    self.selected_contents = Some(index);
+                    self.show_condensed_contents = false;
+                    return self.update(Message::SelectHeading(anchor));
+                }
+            }
+            Message::SelectHeading(anchor) => {
+                self.selected_contents = self.reader.as_ref().and_then(|reader| {
+                    reader
+                        .heading_anchors()
+                        .position(|(target, _, _)| target == anchor)
+                });
                 if let Some(r) = &mut self.reader {
-                    let y = r.select_block(index);
+                    let y = r.select_anchor(anchor);
                     let scrolling = r.scrolling;
                     self.scroll_y = y;
                     self.save_position();
@@ -710,8 +790,8 @@ impl Application for App {
                     let fragment =
                         percent_encoding::percent_decode_str(fragment).decode_utf8_lossy();
                     if let Some(r) = &self.reader {
-                        if let Some(index) = r.heading_for_fragment(&fragment) {
-                            return Task::done(Action::App(Message::SelectHeading(index)));
+                        if let Some(anchor) = r.anchor_for_fragment(&fragment) {
+                            return Task::done(Action::App(Message::SelectHeading(anchor)));
                         }
                     }
                 } else if let Ok(url) = url::Url::parse(&href) {
@@ -815,6 +895,21 @@ mod tests {
     }
 
     #[test]
+    fn switching_to_scroll_does_not_clear_a_page_cut() {
+        let blocks =
+            cosmic_markdown::parse(&"A long paragraph. ".repeat(100), &mut |_| None).unwrap();
+        let (mut app, _) = App::init(Core::default(), None);
+        let mut reader = Reader::new(blocks);
+        reader.scrolling = false;
+        reader.anchor.cut.char_offset = 100;
+        let saved = reader.anchor;
+        app.reader = Some(reader);
+        let _ = app.update(Message::SetPaginated(false));
+        let _ = app.update(Message::RestoreScroll(saved));
+        assert_eq!(app.reader.as_ref().unwrap().anchor, saved);
+    }
+
+    #[test]
     fn contents_tree_collapses_only_headings_with_children() {
         assert_eq!(
             collapsed_branches([1, 3, 4, 1, 2, 1].into_iter()),
@@ -832,6 +927,20 @@ mod tests {
         app.reader = Some(reader);
         let _ = app.update(Message::SelectContents(1));
         assert_eq!(app.reader.as_ref().unwrap().anchor.block, 2);
+        assert_eq!(app.selected_contents, Some(1));
+    }
+
+    #[test]
+    fn selecting_nested_headings_keeps_their_distinct_targets() {
+        let blocks =
+            cosmic_markdown::parse("> ## First\n>\n> body\n>\n> ## Second", &mut |_| None).unwrap();
+        let (mut app, _) = App::init(Core::default(), None);
+        let mut reader = Reader::new(blocks);
+        reader.scrolling = false;
+        let expected = reader.anchor_for_fragment("second").unwrap();
+        app.reader = Some(reader);
+        let _ = app.update(Message::SelectContents(1));
+        assert_eq!(app.reader.as_ref().unwrap().anchor, expected);
         assert_eq!(app.selected_contents, Some(1));
     }
 
@@ -871,7 +980,7 @@ mod tests {
         .unwrap();
         let document = dir.path().join("docs/test.md");
         std::fs::write(&document, "![picture](../image.svg)").unwrap();
-        let blocks = load(&document).unwrap();
+        let (blocks, _, _) = load_initial(&document).unwrap();
         assert!(blocks.iter().any(
             |b| matches!(b, epub::ContentBlock::Svg { content, .. } if content.contains("<svg"))
         ));
@@ -906,11 +1015,56 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let document = dir.path().join("test.md");
         std::fs::write(&document, format!("![remote](http://{address}/image?id=1)")).unwrap();
-        let blocks = load(&document).unwrap();
+        let source = std::fs::read_to_string(&document).unwrap();
+        let (blocks, _) = parse_document(&document, &source, true).unwrap();
         server.join().unwrap();
         assert!(blocks.iter().any(
             |b| matches!(b, epub::ContentBlock::Svg { content, .. } if content.contains("<svg"))
         ));
+    }
+
+    #[test]
+    fn initial_document_load_does_not_wait_for_remote_images() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let document = dir.path().join("test.md");
+        std::fs::write(
+            &document,
+            format!(
+                "Readable text.\n\n![remote](http://{}/image.svg)",
+                listener.local_addr().unwrap()
+            ),
+        )
+        .unwrap();
+        let (blocks, remote, _) = load_initial(&document).unwrap();
+        assert!(remote);
+        assert!(blocks.iter().any(|b| matches!(b, epub::ContentBlock::Paragraph { text, .. } if text.contains("Readable text"))));
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+    }
+
+    #[test]
+    fn remote_image_completion_keeps_reader_settings_and_ignores_stale_results() {
+        let (mut app, _) = App::init(Core::default(), None);
+        app.load_generation = 2;
+        let blocks = cosmic_markdown::parse("# Title\n\nBody", &mut |_| None).unwrap();
+        let mut reader = Reader::new(blocks.clone());
+        reader.scrolling = false;
+        reader.font_size = 23.0;
+        reader.spread = DualPageMode::On;
+        reader.anchor.block = 1;
+        app.reader = Some(reader);
+        let _ = app.update(Message::ImagesLoaded(1, Ok(Vec::new())));
+        assert_eq!(app.reader.as_ref().unwrap().blocks().len(), blocks.len());
+        let _ = app.update(Message::ImagesLoaded(2, Ok(blocks)));
+        let reader = app.reader.as_ref().unwrap();
+        assert_eq!(reader.anchor.block, 1);
+        assert_eq!(reader.font_size, 23.0);
+        assert_eq!(reader.spread, DualPageMode::On);
+        assert!(!reader.scrolling);
     }
 
     #[test]

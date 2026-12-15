@@ -346,6 +346,9 @@ fn resolve_images<F>(
             ContentBlock::BlockQuote { children } => {
                 resolve_images(children, pending, resolve_image);
             }
+            ContentBlock::LinkedImage { image, .. } => {
+                resolve_images(std::slice::from_mut(image.as_mut()), pending, resolve_image);
+            }
             ContentBlock::Figure { blocks, .. } => {
                 resolve_images(blocks, pending, resolve_image);
             }
@@ -384,6 +387,25 @@ mod tests {
             &StyleSheet::empty(),
             &mut |_| None,
         )
+    }
+
+    #[test]
+    fn split_nested_lists_keep_distinct_paths() {
+        let (blocks, paths) = parse_with_paths(
+            "<html><body><ol><li>one<ul><li>nested</li></ul></li><li>two</li></ol></body></html>",
+        );
+        assert_eq!(blocks.len(), 3);
+        assert!(paths.iter().all(|path| !path.is_empty()));
+        assert_ne!(paths[0], paths[1]);
+        assert_ne!(paths[1], paths[2]);
+        assert_ne!(paths[0], paths[2]);
+        assert_eq!(
+            paths[0],
+            vec![0, 0],
+            "the first segment keeps the original list path"
+        );
+        assert_eq!(paths[1], vec![0, 0, 0, 0]);
+        assert_eq!(paths[2], vec![0, 0, 1]);
     }
 
     // ── Node-path / CFI tests ─────────────────────────────────────────────────

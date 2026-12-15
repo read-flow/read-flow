@@ -23,6 +23,9 @@ workspace crates may carry their own versions; see [RELEASING.md](RELEASING.md).
 
 ### Fixed
 
+- Preserve EPUB reading positions across split nested lists.
+- Keep Markdown reading positions when switching layouts, avoid repeating the last spread, and correct fragment labels, duplicate heading slugs, and navigation to deeply nested headings.
+- Keep Markdown image order and linked-image activation, and open documents without waiting for remote images.
 - Improve the contrast of inline code in the COSMIC EPUB and Markdown readers.
 - Preserve nested lists and resolve images with matching descriptions independently.
 

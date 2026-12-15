@@ -29,9 +29,8 @@ use crate::render::{
 /// - block quote, footnote or figure: child block `child`, and `char_offset`
 ///   is a cut in that block as one number (see [`container_child_cut`]): a
 ///   character of a paragraph or code block, a character counted over the
-///   items of a list, each item one more than its length, or the child
-///   before which a nested container is cut, which is only cut between its
-///   children. Child `len` of a figure is its caption;
+///   items of a list, each item one more than its length, or a recursively
+///   encoded cut in a nested container. Child `len` of a figure is its caption;
 /// - table: row `child`, and `char_offset` 1 when the part starting there
 ///   repeats the table's header rows above it, 0 otherwise.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -425,6 +424,9 @@ pub fn container_child_cut(child: &ContentBlock, char_offset: usize) -> BlockCut
             char_offset: 0,
         };
     }
+    if render::container_children(child).is_some() && char_offset & NESTED_CUT_FLAG != 0 {
+        return decode_nested_cut(child, char_offset & !NESTED_CUT_FLAG);
+    }
     if render::container_children(child).is_some() {
         return BlockCut {
             child: char_offset,
@@ -438,9 +440,8 @@ pub fn container_child_cut(child: &ContentBlock, char_offset: usize) -> BlockCut
 }
 
 /// The container cut's `char_offset` standing for cut `cut` in container
-/// child `child`; the inverse of [`container_child_cut`]. A cut inside a
-/// nested container's child is rounded back to the start of that child.
-fn container_child_offset(child: &ContentBlock, cut: BlockCut) -> usize {
+/// child `child`; the inverse of [`container_child_cut`].
+pub fn container_child_offset(child: &ContentBlock, cut: BlockCut) -> usize {
     if let Some((items, _)) = list_parts(child) {
         let preceding: usize = items[..cut.child.min(items.len())]
             .iter()
@@ -449,9 +450,101 @@ fn container_child_offset(child: &ContentBlock, cut: BlockCut) -> usize {
         return preceding + cut.char_offset;
     }
     if render::container_children(child).is_some() {
-        return cut.child;
+        let offset = nested_cut_offset(child, cut);
+        return if offset == 0 {
+            0
+        } else {
+            NESTED_CUT_FLAG | offset
+        };
     }
     cut.char_offset
+}
+
+/// Convert an older, shallow container position to the recursive encoding.
+pub fn normalize_cut(block: &ContentBlock, cut: BlockCut) -> BlockCut {
+    let Some(child) =
+        render::container_children(block).and_then(|children| children.get(cut.child))
+    else {
+        return cut;
+    };
+    if cut.char_offset == 0
+        || cut.char_offset & NESTED_CUT_FLAG != 0
+        || render::container_children(child).is_none()
+    {
+        return cut;
+    }
+    BlockCut {
+        child: cut.child,
+        char_offset: container_child_offset(child, container_child_cut(child, cut.char_offset)),
+    }
+}
+
+// Old saved positions use a child index for nested containers. Reserve the
+// high bit for the recursive encoding so those positions remain readable.
+const NESTED_CUT_FLAG: usize = 1usize << (usize::BITS - 1);
+
+fn nested_extent(block: &ContentBlock) -> usize {
+    if let Some(children) = render::container_children(block) {
+        return children
+            .iter()
+            .map(nested_extent)
+            .sum::<usize>()
+            .saturating_add(1);
+    }
+    if let Some((items, _)) = list_parts(block) {
+        return items
+            .iter()
+            .map(|item| item.text.chars().count() + 1)
+            .sum::<usize>()
+            .saturating_add(1);
+    }
+    match block {
+        ContentBlock::Paragraph { text, .. } | ContentBlock::Preformatted { text, .. } => {
+            text.chars().count().saturating_add(1)
+        }
+        _ => 1,
+    }
+}
+
+fn nested_cut_offset(block: &ContentBlock, cut: BlockCut) -> usize {
+    let Some(children) = render::container_children(block) else {
+        return 0;
+    };
+    let preceding: usize = children.iter().take(cut.child).map(nested_extent).sum();
+    let Some(child) = children.get(cut.child) else {
+        return preceding;
+    };
+    let internal = if render::container_children(child).is_some() {
+        let inner = container_child_cut(child, cut.char_offset);
+        nested_cut_offset(child, inner)
+    } else {
+        cut.char_offset
+    };
+    preceding.saturating_add(internal)
+}
+
+fn decode_nested_cut(block: &ContentBlock, mut offset: usize) -> BlockCut {
+    let Some(children) = render::container_children(block) else {
+        return BlockCut::default();
+    };
+    for (index, child) in children.iter().enumerate() {
+        let extent = nested_extent(child);
+        if offset < extent {
+            return BlockCut {
+                child: index,
+                char_offset: if offset != 0 && render::container_children(child).is_some() {
+                    NESTED_CUT_FLAG | offset
+                } else {
+                    offset
+                },
+            };
+        }
+        offset -= extent;
+    }
+    BlockCut {
+        child: children.len(),
+        char_offset: 0,
+    }
 }
 
 /// Where to cut list `items` (numbered from `ordered_start` when ordered),
@@ -707,7 +800,13 @@ fn after_first_container_child(
         if first + 1 < parts(child) {
             return Some(BlockCut {
                 child: from.child,
-                char_offset: first + 1,
+                char_offset: container_child_offset(
+                    child,
+                    BlockCut {
+                        child: first + 1,
+                        char_offset: 0,
+                    },
+                ),
             });
         }
     }
