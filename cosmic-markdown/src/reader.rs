@@ -450,6 +450,18 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn mermaid_diagram_golden() {
+        cosmic_golden::init();
+        let blocks = crate::parse(
+            "```mermaid\nflowchart LR\nA[Start] --> B[End]\n```",
+            &mut |_| None,
+        )
+        .unwrap();
+        let reader = Reader::new(blocks);
+        cosmic_golden::assert_snapshot!("markdown_mermaid", reader.view(), 700, 300);
+    }
+
+    #[tokio::test]
     async fn markdown_layout_goldens() {
         cosmic_golden::init();
         let source = include_str!("../../markdown-reader/fixtures/concepts.md");

@@ -356,6 +356,16 @@ fn handle_anchor(state: &mut SinkState, attrs: &[html5ever::Attribute]) {
 }
 
 fn handle_inline_tag(state: &mut SinkState, tag_name: &str, attrs: &[html5ever::Attribute]) {
+    if tag_name == "code"
+        && let Some(parent) = state.stack.last_mut()
+        && parent.tag == "pre"
+    {
+        parent.code_language = find_attr(attrs, "class").and_then(|classes| {
+            classes
+                .split_whitespace()
+                .find_map(|class| class.strip_prefix("language-").map(str::to_owned))
+        });
+    }
     // Flush any accumulated text on the parent before entering the styled scope
     if let Some(parent) = state.stack.last_mut() {
         parent.flush_text();

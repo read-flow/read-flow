@@ -256,6 +256,7 @@ pub(super) fn handle_end_tag(state: &mut SinkState, tag_name: &str, entry: Stack
                         text: raw_text,
                         spans,
                         style: block_style,
+                        language: entry.code_language,
                     })
                 } else {
                     None

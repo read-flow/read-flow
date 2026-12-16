@@ -19,6 +19,7 @@ type PendingImages = Vec<(usize, PendingImage)>;
 /// An element on the parsing stack.
 pub(super) struct StackEntry {
     pub(super) tag: String,
+    pub(super) code_language: Option<String>,
     pub(super) text: String,
     pub(super) children: Vec<ContentBlock>,
     /// Node paths parallel to `children` — the DOM path for each child block.
@@ -72,6 +73,7 @@ impl StackEntry {
     pub(super) fn new_with_style(tag: &str, style: InlineStyle, link: Option<String>) -> Self {
         StackEntry {
             tag: tag.to_string(),
+            code_language: None,
             text: String::new(),
             children: Vec::new(),
             children_paths: Vec::new(),

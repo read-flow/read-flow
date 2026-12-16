@@ -238,7 +238,7 @@ fn decode_image_dimensions(data: &[u8]) -> (u32, u32) {
 }
 
 /// Search an SVG source string for a `viewBox` attribute and return the width/height ratio.
-fn parse_viewbox_aspect_ratio(svg: &str) -> Option<f32> {
+pub fn parse_viewbox_aspect_ratio(svg: &str) -> Option<f32> {
     let idx = svg.find("viewBox")?;
     let rest = svg[idx + "viewBox".len()..]
         .trim_start()

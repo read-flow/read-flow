@@ -17,6 +17,13 @@ Paragraph with **bold**, *emphasis*, ~~strikethrough~~, `inline code`, and [a li
 
 ## Code and tables
 
+```mermaid
+flowchart LR
+    A[Open Markdown] --> B{Mermaid diagram?}
+    B -->|Yes| C[Render SVG]
+    B -->|No| D[Show source]
+```
+
 ```rust
 fn main() { println!("hello"); }
 ```
@@ -35,6 +42,10 @@ fn main() { println!("hello"); }
 ![Local illustration](../../epub-reader/resources/io.github.read_flow.CosmicEpubReader.svg)
 
 ![Remote illustration](https://www.rust-lang.org/static/images/rust-logo-blk.svg)
+
+An inline image ![check mark](inline-image.svg) sits between text and **styled text**.
+
+A linked image [![check mark](inline-image.svg)](https://example.com) follows its link; the text around it should wrap naturally when the window is narrow.
 
 Autolink: https://example.com
 

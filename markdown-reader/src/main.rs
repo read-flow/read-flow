@@ -143,6 +143,7 @@ fn write_position(
     config.set(&position_key(path), position)
 }
 
+/// @feature: reading.markdown_mermaid
 fn parse_document(
     path: &Path,
     source: &str,

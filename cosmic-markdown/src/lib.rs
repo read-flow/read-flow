@@ -13,15 +13,95 @@ pub fn parse(
     let mut options = markdown::Options::gfm();
     options.compile.allow_dangerous_html = true;
     let html = markdown::to_html_with_options(source, &options)?;
-    Ok(epub::content::parse_html_with_image_resolver(
-        html.as_bytes(),
-        resolve_image,
-    ))
+    let mut blocks = epub::content::parse_html_with_image_resolver(html.as_bytes(), resolve_image);
+    render_mermaid(&mut blocks);
+    Ok(blocks)
+}
+
+/// @feature: reading.markdown_mermaid
+fn render_mermaid(blocks: &mut [ContentBlock]) {
+    for block in blocks {
+        match block {
+            ContentBlock::Preformatted {
+                text,
+                language: Some(language),
+                ..
+            } if language.eq_ignore_ascii_case("mermaid") => {
+                if let Ok(content) = mermaid_rs_renderer::render(text) {
+                    *block = ContentBlock::Svg {
+                        alt: "Mermaid diagram".into(),
+                        aspect_ratio: epub::content::parse_viewbox_aspect_ratio(&content),
+                        content,
+                        style: epub::BlockStyle::default(),
+                    };
+                }
+            }
+            ContentBlock::BlockQuote { children } => render_mermaid(children),
+            ContentBlock::Figure { blocks, .. } | ContentBlock::Footnote { blocks, .. } => {
+                render_mermaid(blocks)
+            }
+            _ => {}
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use epub::ContentBlock;
+
+    #[test]
+    fn mermaid_fences_render_as_svg_and_other_code_stays_code() {
+        let blocks = super::parse(
+            "```mermaid\nflowchart LR\n  A[Start] --> B[End]\n```\n\n```rust\nlet x = 1;\n```",
+            &mut |_| None,
+        )
+        .unwrap();
+        assert!(
+            matches!(&blocks[0], ContentBlock::Svg { content, aspect_ratio: Some(ratio), .. } if content.contains("<svg") && content.contains("Start") && *ratio > 0.0)
+        );
+        assert!(
+            matches!(&blocks[1], ContentBlock::Preformatted { text, .. } if text.contains("let x"))
+        );
+    }
+
+    #[test]
+    fn invalid_mermaid_remains_visible_as_source() {
+        let blocks = super::parse("```mermaid\nnot a diagram\n```", &mut |_| None).unwrap();
+        assert!(
+            matches!(&blocks[0], ContentBlock::Preformatted { text, .. } if text.contains("not a diagram"))
+        );
+    }
+
+    #[test]
+    fn mermaid_inside_a_blockquote_is_rendered() {
+        let blocks =
+            super::parse("> ```mermaid\n> graph TD\n> A --> B\n> ```", &mut |_| None).unwrap();
+        assert!(
+            matches!(&blocks[0], ContentBlock::BlockQuote { children } if children.iter().any(|b| matches!(b, ContentBlock::Svg { .. })))
+        );
+    }
+
+    #[test]
+    fn sequence_diagram_is_rendered() {
+        let blocks = super::parse(
+            "```mermaid\nsequenceDiagram\nAlice->>Bob: Hello\n```",
+            &mut |_| None,
+        )
+        .unwrap();
+        assert!(
+            matches!(&blocks[0], ContentBlock::Svg { content, .. } if content.contains("Alice") && content.contains("Bob"))
+        );
+    }
+
+    #[test]
+    fn mermaid_inside_a_list_is_rendered() {
+        let blocks = super::parse(
+            "- A diagram:\n\n  ```mermaid\n  flowchart LR\n  A --> B\n  ```",
+            &mut |_| None,
+        )
+        .unwrap();
+        assert!(blocks.iter().any(|block| matches!(block, ContentBlock::BlockQuote { children } if children.iter().any(|child| matches!(child, ContentBlock::Svg { .. })))));
+    }
 
     #[test]
     fn renders_gfm_and_embedded_html_using_epub_blocks() {

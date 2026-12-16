@@ -73,6 +73,8 @@ pub enum ContentBlock {
         text: String,
         spans: Vec<TextSpan>,
         style: BlockStyle,
+        /// Language declared on the code element, if present.
+        language: Option<String>,
     },
     BlockQuote {
         children: Vec<ContentBlock>,
