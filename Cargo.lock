@@ -1378,8 +1378,10 @@ dependencies = [
 name = "cosmic-epub"
 version = "0.7.1"
 dependencies = [
+ "cosmic-text",
  "epub",
  "futures",
+ "iced_accessibility",
  "image",
  "libcosmic",
  "tracing",
@@ -1465,6 +1467,7 @@ version = "0.7.1"
 dependencies = [
  "cosmic-epub",
  "cosmic-golden",
+ "cosmic-text",
  "epub",
  "libcosmic",
  "markdown",

@@ -1,5 +1,7 @@
 app-title = Markdown-lezer
 open = Openen
+open-image = Afbeelding openen
+open-link = Link openen
 menu-file = Bestand
 menu-view = Beeld
 toggle-contents = Inhoud tonen of verbergen

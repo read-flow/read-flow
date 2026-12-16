@@ -14,6 +14,7 @@ workspace crates may carry their own versions; see [RELEASING.md](RELEASING.md).
 
 - Add a standalone COSMIC Markdown reader with scrolling and paginated layouts.
 - Render Mermaid code blocks as diagrams in the Markdown reader.
+- Render images inline with Markdown text, including linked images.
 
 ### Changed
 

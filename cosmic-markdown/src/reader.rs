@@ -35,12 +35,16 @@ pub enum ReaderMessage {
 
 pub struct Reader {
     blocks: Vec<ContentBlock>,
+    heading_titles: Vec<String>,
     handles: HashMap<usize, widget::image::Handle>,
+    inline_image_handles: cosmic_epub::InlineImageHandles,
     pub anchor: PageAnchor,
     pub font_size: f32,
     pub spread: DualPageMode,
     pub scrolling: bool,
     pub copy_code_label: fn() -> String,
+    pub open_image_label: fn() -> String,
+    pub open_link_label: fn() -> String,
     viewport: Cell<(f32, f32)>,
     page_area: Cell<(f32, f32)>,
     measurer: RefCell<BlockMeasurer>,
@@ -48,18 +52,54 @@ pub struct Reader {
     scroll_height: Cell<f32>,
 }
 
+/// @feature: reading.markdown_inline_images
+fn heading_titles(blocks: &[ContentBlock]) -> Vec<String> {
+    fn collect(blocks: &[ContentBlock], titles: &mut Vec<String>) {
+        for block in blocks {
+            if let ContentBlock::Heading { text, spans, .. } = block {
+                if spans.iter().any(|span| span.image.is_some()) {
+                    titles.push(
+                        spans
+                            .iter()
+                            .map(|span| {
+                                span.image
+                                    .as_ref()
+                                    .map_or(span.text.as_str(), |image| image.alt.as_str())
+                            })
+                            .collect(),
+                    );
+                } else {
+                    titles.push(text.clone());
+                }
+            }
+            if let Some(children) = cosmic_epub::render::container_children(block) {
+                collect(children, titles);
+            }
+        }
+    }
+    let mut titles = Vec::new();
+    collect(blocks, &mut titles);
+    titles
+}
+
 impl Reader {
     pub fn new(blocks: Vec<ContentBlock>) -> Self {
         let mut handles = HashMap::new();
         cosmic_epub::collect_image_handles(&blocks, &mut handles);
+        let inline_image_handles = cosmic_epub::collect_inline_image_handles(&blocks);
+        let heading_titles = heading_titles(&blocks);
         Self {
             blocks,
+            heading_titles,
             handles,
+            inline_image_handles,
             anchor: PageAnchor::default(),
             font_size: 16.0,
             spread: DualPageMode::Auto,
             scrolling: true,
             copy_code_label: || "Copy code".into(),
+            open_image_label: || "Open image".into(),
+            open_link_label: || "Open link".into(),
             viewport: Cell::default(),
             page_area: Cell::default(),
             measurer: RefCell::default(),
@@ -74,6 +114,8 @@ impl Reader {
     pub fn replace_blocks(&mut self, blocks: Vec<ContentBlock>) {
         let mut handles = HashMap::new();
         cosmic_epub::collect_image_handles(&blocks, &mut handles);
+        self.inline_image_handles = cosmic_epub::collect_inline_image_handles(&blocks);
+        self.heading_titles = heading_titles(&blocks);
         self.blocks = blocks;
         self.handles = handles;
     }
@@ -113,7 +155,10 @@ impl Reader {
                     .map(|(cut, level, title)| (PageAnchor { block: index, cut }, level, title)),
             );
         }
-        headings.into_iter()
+        headings
+            .into_iter()
+            .zip(&self.heading_titles)
+            .map(|((anchor, level, _), title)| (anchor, level, title.as_str()))
     }
     /// Find a GitHub-style heading fragment, including duplicate suffixes.
     pub fn heading_for_fragment(&self, fragment: &str) -> Option<usize> {
@@ -248,9 +293,12 @@ impl Reader {
             justify_paragraphs: false,
             font_size: self.font_size,
             copy_code_label: self.copy_code_label,
+            open_image_label: self.open_image_label,
+            open_link_label: self.open_link_label,
             family: font::Family::SansSerif,
             max_image_height: height,
             image_handles: &self.handles,
+            inline_image_handles: &self.inline_image_handles,
         }
     }
     fn layout(&self) -> Option<PaginationLayout> {
@@ -338,6 +386,18 @@ mod tests {
         let reader = Reader::new(blocks);
         assert_eq!(reader.heading_for_fragment("foo-1"), Some(1));
         assert_eq!(reader.heading_for_fragment("foo-2"), Some(2));
+    }
+
+    #[test]
+    fn heading_image_uses_alt_text_for_contents_and_fragment() {
+        let blocks = crate::parse("# Before ![diagram](a.png) after", &mut |_| None).unwrap();
+        let mut reader = Reader::new(blocks);
+        assert_eq!(reader.headings().next().unwrap().2, "Before diagram after");
+        assert_eq!(reader.heading_for_fragment("before-diagram-after"), Some(0));
+        let replacement = crate::parse("# Another ![icon](a.png)", &mut |_| None).unwrap();
+        reader.replace_blocks(replacement);
+        assert_eq!(reader.headings().next().unwrap().2, "Another icon");
+        assert_eq!(reader.heading_for_fragment("another-icon"), Some(0));
     }
 
     #[test]
@@ -459,6 +519,46 @@ mod tests {
         .unwrap();
         let reader = Reader::new(blocks);
         cosmic_golden::assert_snapshot!("markdown_mermaid", reader.view(), 700, 300);
+    }
+
+    #[tokio::test]
+    async fn inline_image_layout_goldens() {
+        cosmic_golden::init();
+        let source = "Before ![check](inline-image.svg) after **bold** and [a link](https://example.com).\n\n[![linked](inline-image.svg)](https://example.com) follows its link.";
+        let blocks = crate::parse(source, &mut |_| {
+            Some((
+                include_bytes!("../../markdown-reader/fixtures/inline-image.svg").to_vec(),
+                "image/svg+xml".into(),
+            ))
+        })
+        .unwrap();
+        let mut reader = Reader::new(blocks);
+        cosmic_golden::assert_snapshot!("markdown_inline_images_scroll", reader.view(), 420, 220);
+        reader.scrolling = false;
+        reader.spread = DualPageMode::Off;
+        cosmic_golden::assert_snapshot!("markdown_inline_images_page", reader.view(), 420, 220);
+    }
+
+    #[tokio::test]
+    async fn inline_images_in_headings_lists_and_tables_golden() {
+        cosmic_golden::init();
+        let source = "# Heading ![icon](ok.svg) text\n\n- Before ![icon](ok.svg) after\n- Missing ![unavailable](missing.svg) image\n\n| Column | Value |\n| --- | --- |\n| Before ![icon](ok.svg) after | Text |";
+        let blocks = crate::parse(source, &mut |path| {
+            (path == "ok.svg").then(|| {
+                (
+                    include_bytes!("../../markdown-reader/fixtures/inline-image.svg").to_vec(),
+                    "image/svg+xml".into(),
+                )
+            })
+        })
+        .unwrap();
+        let reader = Reader::new(blocks);
+        cosmic_golden::assert_snapshot!(
+            "markdown_inline_images_containers",
+            reader.view(),
+            640,
+            400
+        );
     }
 
     #[tokio::test]

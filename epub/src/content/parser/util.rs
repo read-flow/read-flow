@@ -45,6 +45,31 @@ pub(super) fn normalize_html_whitespace(text: &str, prev_ends_with_space: bool) 
     result
 }
 
+/// Normalize text while retaining the source scalar for each surviving character.
+pub(super) fn normalize_html_whitespace_with_origins(
+    text: &str,
+    prev_ends_with_space: bool,
+    event: usize,
+) -> (String, Vec<crate::content::block::TextOrigin>) {
+    use crate::content::block::TextOrigin;
+    let mut output = String::new();
+    let mut origins = Vec::new();
+    let mut in_ws = false;
+    for (scalar, ch) in text.chars().enumerate() {
+        let whitespace = matches!(ch, ' ' | '\t' | '\r' | '\n');
+        if whitespace && in_ws {
+            continue;
+        }
+        in_ws = whitespace;
+        if whitespace && output.is_empty() && prev_ends_with_space {
+            continue;
+        }
+        output.push(if whitespace { ' ' } else { ch });
+        origins.push(TextOrigin::Text { event, scalar });
+    }
+    (output, origins)
+}
+
 /// Trim leading and trailing whitespace from a span list, preserving interior whitespace.
 pub(super) fn trim_spans(mut spans: Vec<TextSpan>) -> Vec<TextSpan> {
     // Trim leading whitespace on first span
@@ -55,6 +80,10 @@ pub(super) fn trim_spans(mut spans: Vec<TextSpan>) -> Vec<TextSpan> {
             // Recurse in case next span also has leading whitespace
             return trim_spans(spans);
         }
+        let removed = first.text.chars().count() - trimmed.chars().count();
+        if first.origins.len() == first.text.chars().count() {
+            first.origins.drain(..removed);
+        }
         first.text = trimmed;
     }
     // Trim trailing whitespace on last span
@@ -63,6 +92,9 @@ pub(super) fn trim_spans(mut spans: Vec<TextSpan>) -> Vec<TextSpan> {
         if trimmed.is_empty() {
             spans.pop();
             return trim_spans(spans);
+        }
+        if last.origins.len() == last.text.chars().count() {
+            last.origins.truncate(trimmed.chars().count());
         }
         last.text = trimmed;
     }

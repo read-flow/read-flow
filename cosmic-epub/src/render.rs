@@ -77,11 +77,14 @@ pub struct RenderContext<'a> {
     pub justify_paragraphs: bool,
     pub font_size: f32,
     pub copy_code_label: fn() -> String,
+    pub open_image_label: fn() -> String,
+    pub open_link_label: fn() -> String,
     pub family: font::Family,
     pub max_image_height: f32,
     /// Stable image handles keyed by data pointer, to avoid re-creating handles
     /// each frame (which would produce a new ID and prevent async texture reuse).
     pub image_handles: &'a std::collections::HashMap<usize, widget::image::Handle>,
+    pub inline_image_handles: &'a std::collections::HashMap<usize, BookImage>,
 }
 
 impl RenderContext<'_> {
@@ -210,6 +213,103 @@ pub fn layout_paragraph(
         wrapping: Wrapping::default(),
         ellipsize: Default::default(),
     })
+}
+
+/// Convert source spans into logical inline objects for the shared layout.
+pub(crate) fn inline_items(spans: &[TextSpan]) -> Vec<crate::inline::InlineItem> {
+    spans
+        .iter()
+        .map(|span| match &span.image {
+            Some(image)
+                if image.data.as_ref().is_some_and(|data| !data.is_empty())
+                    && image.natural_width > 0
+                    && image.natural_height > 0 =>
+            {
+                crate::inline::InlineItem::Image {
+                    id: image.id,
+                    width: image.natural_width as f32,
+                    height: image.natural_height as f32,
+                    alt: image.alt.clone(),
+                }
+            }
+            Some(image) => crate::inline::InlineItem::Fallback {
+                id: image.id,
+                alt: image.alt.clone(),
+            },
+            None => crate::inline::InlineItem::StyledText(span.clone()),
+        })
+        .collect()
+}
+
+pub(crate) fn inline_prefixed_items(spans: &[TextSpan]) -> Vec<crate::inline::InlineItem> {
+    let mut items = inline_items(spans);
+    if let Some(first) = items.first_mut() {
+        *first = crate::inline::InlineItem::Prefix(spans[0].text.clone());
+    }
+    items
+}
+
+/// Draw the full source through a line-aligned scalar range so page fragments
+/// retain the shaping and bidirectional context of the original paragraph.
+pub(crate) fn render_inline_paragraph<'a>(
+    ctx: &RenderContext<'_>,
+    spans: &[TextSpan],
+    style: &BlockStyle,
+    range: Option<(usize, usize)>,
+    highlight: BlockHighlight,
+    prefixed: bool,
+) -> Element<'a, RenderMessage> {
+    let mut images = std::collections::HashMap::new();
+    let mut fallback_links = std::collections::HashMap::new();
+    for span in spans {
+        let Some(image) = &span.image else { continue };
+        let Some(data) = image.data.as_ref().filter(|data| !data.is_empty()) else {
+            if let Some(link) = &span.link {
+                fallback_links.insert(image.id, link.clone());
+            }
+            continue;
+        };
+        if image.natural_width == 0 || image.natural_height == 0 {
+            if let Some(link) = &span.link {
+                fallback_links.insert(image.id, link.clone());
+            }
+            continue;
+        }
+        let source = ctx
+            .inline_image_handles
+            .get(&(data.as_ptr() as usize))
+            .cloned()
+            .unwrap_or_else(|| {
+                if image.media_type.as_deref() == Some("image/svg+xml") {
+                    BookImage::Svg(widget::svg::Handle::from_memory(data.to_vec()))
+                } else {
+                    BookImage::Raster {
+                        handle: widget::image::Handle::from_bytes(data.to_vec()),
+                        natural_width: image.natural_width,
+                        natural_height: image.natural_height,
+                    }
+                }
+            });
+        images.insert(image.id, (source, span.link.clone()));
+    }
+    let widget = crate::inline::InlineWidget {
+        items: if prefixed {
+            inline_prefixed_items(spans)
+        } else {
+            inline_items(spans)
+        },
+        images,
+        fallback_links,
+        open_image_label: (ctx.open_image_label)(),
+        open_link_label: (ctx.open_link_label)(),
+        font_size: paragraph_font_size(style, ctx.font_size),
+        family: ctx.family,
+        max_image_height: (ctx.max_image_height - block_margins(style).0 - block_margins(style).1)
+            .max(0.0),
+        source_range: range,
+        alignment: style.text_align.clone(),
+    };
+    apply_highlight(apply_text_align(Element::new(widget), style), highlight)
 }
 
 /// Render a partial paragraph (split at page boundary) using owned text and span data.
@@ -465,6 +565,20 @@ impl<'a> RenderContext<'a> {
                     );
                 }
                 let size = heading_font_size(*level, style, font_size);
+                if spans.iter().any(|span| span.image.is_some()) {
+                    let inline_style = BlockStyle {
+                        font_size_em: Some(size / font_size),
+                        ..style.clone()
+                    };
+                    return render_inline_paragraph(
+                        self,
+                        spans,
+                        &inline_style,
+                        None,
+                        BlockHighlight::None,
+                        false,
+                    );
+                }
                 paragraph_text(
                     paragraph_spans(text, spans, family, size),
                     style,
@@ -474,6 +588,16 @@ impl<'a> RenderContext<'a> {
             }
             ContentBlock::Paragraph { spans, text, style } => {
                 let style = self.paragraph_style(style);
+                if spans.iter().any(|span| span.image.is_some()) {
+                    return render_inline_paragraph(
+                        self,
+                        spans,
+                        &style,
+                        None,
+                        BlockHighlight::None,
+                        false,
+                    );
+                }
                 let size = paragraph_font_size(&style, font_size);
                 paragraph_text(
                     paragraph_spans(text, spans, family, size),
@@ -495,14 +619,7 @@ impl<'a> RenderContext<'a> {
             }
             ContentBlock::UnorderedList { .. } | ContentBlock::OrderedList { .. } => {
                 let (items, ordered_start) = pagination::list_parts(block).unwrap_or_default();
-                render_partial_list(
-                    items,
-                    ordered_start,
-                    BlockCut::default(),
-                    None,
-                    font_size,
-                    family,
-                )
+                render_partial_list(items, ordered_start, BlockCut::default(), None, self)
             }
             ContentBlock::Image { data, .. } if !data.is_empty() => {
                 let key = data.as_ptr() as usize;
@@ -557,7 +674,7 @@ impl<'a> RenderContext<'a> {
                     .into()
             }
             ContentBlock::Table { rows } => {
-                render_table_rows(rows, BlockCut::default(), None, font_size, family)
+                render_table_rows(rows, BlockCut::default(), None, self)
             }
             ContentBlock::HorizontalRule => widget::divider::horizontal::default().into(),
             ContentBlock::Anchor { .. } => widget::Space::new()
@@ -645,6 +762,24 @@ impl<'a> RenderContext<'a> {
         let child = &container_children(container).unwrap_or_default()[index];
         match (container, child) {
             (ContentBlock::Footnote { id, .. }, ContentBlock::Paragraph { text, spans, .. }) => {
+                if spans.iter().any(|span| span.image.is_some()) {
+                    let (full, prefix_len) = inline_footnote_spans(id, index, spans);
+                    let start = if from.char_offset == 0 {
+                        0
+                    } else {
+                        prefix_len + from.char_offset
+                    };
+                    let end = to.map_or(usize::MAX, |to| prefix_len.saturating_add(to.char_offset));
+                    let child_ctx = self.child_context(container);
+                    return render_inline_paragraph(
+                        &child_ctx,
+                        &full,
+                        &self.paragraph_style(&BlockStyle::default()),
+                        Some((start, end)),
+                        BlockHighlight::None,
+                        true,
+                    );
+                }
                 paragraph_text(
                     footnote_paragraph_spans(
                         id,
@@ -685,6 +820,21 @@ impl<'a> RenderContext<'a> {
         let family = self.family;
         let caption_size = (self.font_size * 0.85).max(10.0);
         if !caption.is_empty() {
+            if caption.iter().any(|span| span.image.is_some()) {
+                let style = BlockStyle {
+                    font_size_em: Some(caption_size / self.font_size),
+                    text_align: Some(TextAlign::Center),
+                    ..BlockStyle::default()
+                };
+                return Some(render_inline_paragraph(
+                    self,
+                    caption,
+                    &style,
+                    None,
+                    BlockHighlight::None,
+                    false,
+                ));
+            }
             let iced_spans: Vec<_> = caption
                 .iter()
                 .map(|s| styled_span(s, family, caption_size))
@@ -811,35 +961,30 @@ pub fn table_part_rows(
 
 /// Draw the part of table `rows` from `from` up to `to` (`None`: to its end):
 /// the rows [`table_part_rows`] lists, one below the other.
-pub fn render_table_rows(
-    rows: &[Vec<TableCell>],
+pub fn render_table_rows<'a>(
+    rows: &'a [Vec<TableCell>],
     from: BlockCut,
     to: Option<BlockCut>,
-    font_size: f32,
-    family: font::Family,
-) -> Element<'_, RenderMessage> {
+    ctx: &RenderContext<'_>,
+) -> Element<'a, RenderMessage> {
     let parts = table_part_rows(rows, from, to);
     let mut col = widget::column::with_capacity(parts.len())
         .spacing(0)
         .width(Length::Fill);
     for part in parts {
-        col = col.push(render_table_row(
-            &rows[part.index],
-            part.divider,
-            font_size,
-            family,
-        ));
+        col = col.push(render_table_row(&rows[part.index], part.divider, ctx));
     }
     widget::container(col).width(Length::Fill).into()
 }
 
 /// Draw table row `row` below `divider`, its header cells in bold.
-pub fn render_table_row(
-    row: &[TableCell],
+pub fn render_table_row<'a>(
+    row: &'a [TableCell],
     divider: TableDivider,
-    font_size: f32,
-    family: font::Family,
-) -> Element<'_, RenderMessage> {
+    ctx: &RenderContext<'_>,
+) -> Element<'a, RenderMessage> {
+    let font_size = ctx.font_size;
+    let family = ctx.family;
     let cosmic_theme::Spacing {
         space_xxs, space_s, ..
     } = theme::active().cosmic().spacing;
@@ -847,6 +992,32 @@ pub fn render_table_row(
     let mut row_widget = widget::Row::new().width(Length::Fill);
 
     for cell in row {
+        if cell.spans.iter().any(|span| span.image.is_some()) {
+            let mut spans = cell.spans.clone();
+            if cell.is_header {
+                for span in &mut spans {
+                    span.style.bold = true;
+                }
+            }
+            let cell_ctx = RenderContext {
+                max_image_height: (ctx.max_image_height - 2.0 * f32::from(space_xxs)).max(0.0),
+                ..*ctx
+            };
+            let content = render_inline_paragraph(
+                &cell_ctx,
+                &spans,
+                &BlockStyle::default(),
+                None,
+                BlockHighlight::None,
+                false,
+            );
+            row_widget = row_widget.push(
+                widget::container(content)
+                    .padding([space_xxs, space_s])
+                    .width(Length::FillPortion(1)),
+            );
+            continue;
+        }
         let cell_spans: Vec<cosmic::iced::widget::text::Span<'_, RenderMessage>> =
             if !cell.spans.is_empty() {
                 cell.spans
@@ -1148,6 +1319,26 @@ fn footnote_prefix(id: &str, index: usize, start: usize) -> String {
     }
 }
 
+pub(crate) fn inline_footnote_spans(
+    id: &str,
+    index: usize,
+    source: &[TextSpan],
+) -> (Vec<TextSpan>, usize) {
+    let prefix = footnote_prefix(id, index, 0);
+    let length = prefix.chars().count();
+    let mut spans = vec![TextSpan {
+        origins: Vec::new(),
+        text: prefix,
+        image: None,
+        style: Default::default(),
+        link: None,
+        color: None,
+        font_size_em: None,
+    }];
+    spans.extend(source.iter().cloned());
+    (spans, length)
+}
+
 /// The spans characters `start..end` of paragraph `index` (`text` styled by
 /// `spans`) of footnote `id` are drawn with, after the paragraph's prefix
 /// (see [`footnote_prefix`]), at the reader's `font_size`.
@@ -1199,6 +1390,26 @@ pub fn layout_list_item(
     layout_paragraph(spans, &BlockStyle::default(), family, size, width)
 }
 
+pub(crate) fn inline_list_spans(
+    item: &ListItem,
+    ordered_start: Option<u32>,
+    index: usize,
+) -> (Vec<TextSpan>, usize) {
+    let prefix = list_item_prefix(ordered_start, index);
+    let length = prefix.chars().count();
+    let mut spans = vec![TextSpan {
+        origins: Vec::new(),
+        text: prefix,
+        image: None,
+        style: Default::default(),
+        link: None,
+        color: None,
+        font_size_em: None,
+    }];
+    spans.extend(item.spans.iter().cloned());
+    (spans, length)
+}
+
 /// Draw list `items` (numbered from `ordered_start` when ordered) from `from`
 /// up to `to` (`None`: to the end of the list), each item as a paragraph at
 /// the reader's `font_size`.
@@ -1207,14 +1418,34 @@ pub fn render_partial_list<'a>(
     ordered_start: Option<u32>,
     from: BlockCut,
     to: Option<BlockCut>,
-    font_size: f32,
-    family: font::Family,
+    ctx: &RenderContext<'_>,
 ) -> Element<'a, RenderMessage> {
+    let font_size = ctx.font_size;
+    let family = ctx.family;
     let parts = list_item_parts(items, ordered_start, from, to);
     let mut col = widget::column::with_capacity(parts.len())
         .spacing(list_item_spacing())
         .width(Length::Fill);
     for part in &parts {
+        let item = &items[part.index];
+        if item.spans.iter().any(|span| span.image.is_some()) {
+            let (spans, prefix_len) = inline_list_spans(item, ordered_start, part.index);
+            let start = if part.start == 0 {
+                0
+            } else {
+                prefix_len + part.start
+            };
+            let end = prefix_len.saturating_add(part.end);
+            col = col.push(render_inline_paragraph(
+                ctx,
+                &spans,
+                &BlockStyle::default(),
+                Some((start, end)),
+                BlockHighlight::None,
+                true,
+            ));
+            continue;
+        }
         col = col.push(paragraph_text(
             list_item_part_spans(&items[part.index], part, family, font_size),
             &BlockStyle::default(),
@@ -1292,9 +1523,12 @@ mod justification_tests {
             justify_paragraphs: false,
             font_size: 16.0,
             copy_code_label: String::new,
+            open_image_label: || "Open image".into(),
+            open_link_label: || "Open link".into(),
             family: font::Family::SansSerif,
             max_image_height: 100.0,
             image_handles: &handles,
+            inline_image_handles: &Default::default(),
         };
         let mut renderer = crate::measure::headless_renderer();
         let mut ui = UserInterface::build(
@@ -1324,9 +1558,12 @@ mod justification_tests {
             justify_paragraphs: true,
             font_size: 16.0,
             copy_code_label: String::new,
+            open_image_label: || "Open image".into(),
+            open_link_label: || "Open link".into(),
             family: font::Family::SansSerif,
             max_image_height: 400.0,
             image_handles: &Default::default(),
+            inline_image_handles: &Default::default(),
         };
         for (input, expected) in [
             (None, TextAlign::Justify),

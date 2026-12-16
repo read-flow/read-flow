@@ -486,6 +486,7 @@ Open local Markdown files in a standalone COSMIC reader, with heading navigation
 scrolling and paginated layouts. The shared =cosmic-markdown= crate parses
 CommonMark and GitHub-flavored Markdown and renders it using COSMIC widgets.
 Render Mermaid code fences as diagrams, retaining source code when rendering fails.
+Render images inline with Markdown text, including linked images.
 
 *** TODO Per-extension viewer configuration
 Generalize the EPUB-only viewer-backend choice into a per-extension →

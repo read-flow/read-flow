@@ -13,5 +13,6 @@ markdown = "1.0.0"
 mermaid-rs-renderer = { version = "0.3.1", default-features = false }
 
 [dev-dependencies]
+cosmic-text.workspace = true
 cosmic-golden.workspace = true
 tokio = { workspace = true, features = ["macros", "rt"] }

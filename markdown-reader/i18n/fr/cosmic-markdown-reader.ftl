@@ -1,5 +1,7 @@
 app-title = Lecteur Markdown
 open = Ouvrir
+open-image = Ouvrir l’image
+open-link = Ouvrir le lien
 menu-file = Fichier
 menu-view = Affichage
 toggle-contents = Afficher ou masquer le sommaire

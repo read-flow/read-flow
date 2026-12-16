@@ -6,6 +6,8 @@ rust-version.workspace = true
 license = "MIT"
 
 [dependencies]
+cosmic-text.workspace = true
+iced_accessibility = { git = "https://github.com/pop-os/libcosmic.git" }
 futures.workspace = true
 image = { workspace = true, features = ["png", "jpeg", "gif", "webp"] }
 epub = { path = "../epub" }

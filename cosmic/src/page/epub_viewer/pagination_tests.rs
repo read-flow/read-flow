@@ -1312,14 +1312,12 @@ fn table_rows(viewer: &EpubViewer) -> Vec<Vec<epub::TableCell>> {
 /// Height of row `index` of table `rows` below a light divider, as a page
 /// of the active chapter draws it.
 fn table_row_height(viewer: &EpubViewer, rows: &[Vec<epub::TableCell>], index: usize) -> f32 {
-    let width = viewer.pagination_cache[&viewer.active_chapter].page_width;
+    let layout = &viewer.pagination_cache[&viewer.active_chapter];
+    let width = layout.page_width;
+    let ctx =
+        viewer.page_render_context(&viewer.chapters[viewer.active_chapter], layout.page_height);
     viewer.measurer.borrow_mut().height(
-        super::render::render_table_row(
-            &rows[index],
-            super::render::TableDivider::Light,
-            FONT_SIZE,
-            font::Family::Serif,
-        ),
+        super::render::render_table_row(&rows[index], super::render::TableDivider::Light, &ctx),
         width,
     )
 }

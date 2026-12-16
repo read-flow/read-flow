@@ -250,9 +250,12 @@ impl Reader {
             justify_paragraphs: false,
             font_size,
             copy_code_label: || "Copy code".into(),
+            open_image_label: || "Open image".into(),
+            open_link_label: || "Open link".into(),
             family: font::Family::Serif,
             max_image_height,
             image_handles: chapter.image_handles(),
+            inline_image_handles: chapter.inline_image_handles(),
         }
     }
 

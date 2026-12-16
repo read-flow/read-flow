@@ -181,6 +181,11 @@ description = "Render Mermaid diagrams in Markdown documents"
 surfaces = ["cosmic"]
 
 [[feature]]
+id = "reading.markdown_inline_images"
+description = "Render images inline with Markdown text"
+surfaces = ["cosmic"]
+
+[[feature]]
 id = "reading.pdf_viewer"
 description = "Read PDF documents"
 surfaces = ["cosmic", "pwa"]

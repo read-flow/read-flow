@@ -7,3 +7,7 @@ Feature: Standalone Markdown reader
   @cosmic @feature:reading.markdown_mermaid
   Scenario: Rendering a Mermaid diagram
     Then a Mermaid code block is rendered as a diagram
+
+  @cosmic @feature:reading.markdown_inline_images
+  Scenario: Rendering an inline image
+    Then a Markdown paragraph retains its inline image between its text

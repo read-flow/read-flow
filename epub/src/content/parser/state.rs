@@ -8,6 +8,7 @@ use crate::content::block::ContentBlock;
 use crate::content::block::InlineStyle;
 use crate::content::block::ListItem;
 use crate::content::block::TableCell;
+use crate::content::block::TextOrigin;
 use crate::content::block::TextSpan;
 use crate::content::stylesheet::ResolvedStyle;
 use crate::content::stylesheet::StyleSheet;
@@ -19,8 +20,10 @@ type PendingImages = Vec<(usize, PendingImage)>;
 /// An element on the parsing stack.
 pub(super) struct StackEntry {
     pub(super) tag: String,
+    pub(super) source_element: usize,
     pub(super) code_language: Option<String>,
     pub(super) text: String,
+    pub(super) text_origins: Vec<TextOrigin>,
     pub(super) children: Vec<ContentBlock>,
     /// Node paths parallel to `children` — the DOM path for each child block.
     pub(super) children_paths: Vec<Vec<u32>>,
@@ -73,8 +76,10 @@ impl StackEntry {
     pub(super) fn new_with_style(tag: &str, style: InlineStyle, link: Option<String>) -> Self {
         StackEntry {
             tag: tag.to_string(),
+            source_element: 0,
             code_language: None,
             text: String::new(),
+            text_origins: Vec::new(),
             children: Vec::new(),
             children_paths: Vec::new(),
             list_items: Vec::new(),
@@ -104,6 +109,8 @@ impl StackEntry {
     pub(super) fn flush_text(&mut self) {
         if !self.text.is_empty() {
             self.spans.push(TextSpan {
+                origins: std::mem::take(&mut self.text_origins),
+                image: None,
                 text: std::mem::take(&mut self.text),
                 style: self.inline_style.clone(),
                 link: self.link.clone(),
@@ -138,6 +145,10 @@ pub(super) struct SinkState {
     pub(super) output_block_paths: Vec<Vec<u32>>,
     pub(super) skip_depth: usize,
     pub(super) base_href: Option<String>,
+    pub(super) legacy_markdown_images: bool,
+    pub(super) text_event: usize,
+    pub(super) element_event: usize,
+    pub(super) capture_origins: bool,
     /// Images collected during parsing, keyed to their position in the output.
     /// Each entry is `(block_index_path, pending_image)` where block_index_path
     /// identifies where in the output tree the placeholder lives.
@@ -163,7 +174,12 @@ pub(super) struct ContentSink {
 }
 
 impl ContentSink {
-    pub(super) fn new(base_href: Option<&str>, stylesheet: StyleSheet) -> Self {
+    pub(super) fn new(
+        base_href: Option<&str>,
+        stylesheet: StyleSheet,
+        legacy_markdown_images: bool,
+        capture_origins: bool,
+    ) -> Self {
         ContentSink {
             state: RefCell::new(SinkState {
                 stack: vec![StackEntry::new("root")],
@@ -171,6 +187,10 @@ impl ContentSink {
                 output_block_paths: Vec::new(),
                 skip_depth: 0,
                 base_href: base_href.map(str::to_owned),
+                legacy_markdown_images,
+                text_event: 0,
+                element_event: 0,
+                capture_origins,
                 pending_images: Vec::new(),
                 image_counter: 0,
                 stylesheet,
@@ -228,6 +248,7 @@ impl SinkState {
     /// incrementing the parent's child count for accurate CFI path generation.
     pub(super) fn push_element(&mut self, mut entry: StackEntry) {
         entry.element_child_index = self.count_element_child();
+        entry.source_element = self.element_event;
         self.stack.push(entry);
     }
 

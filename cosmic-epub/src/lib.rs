@@ -37,6 +37,7 @@ pub struct EpubChapter {
     /// time, preventing the decoded texture from ever being found in the cache.
     /// The pointer is valid for the lifetime of this chapter (data lives in `blocks`).
     image_handles: HashMap<usize, widget::image::Handle>,
+    inline_image_handles: InlineImageHandles,
     /// Raw XHTML source for debug display.
     pub raw_html: String,
 }
@@ -83,6 +84,10 @@ impl EpubChapter {
         &self.image_handles
     }
 
+    pub fn inline_image_handles(&self) -> &InlineImageHandles {
+        &self.inline_image_handles
+    }
+
     fn new(
         label: String,
         href: String,
@@ -93,12 +98,14 @@ impl EpubChapter {
         let blocks: Arc<[ContentBlock]> = blocks.into();
         let mut image_handles = HashMap::new();
         collect_image_handles(&blocks, &mut image_handles);
+        let inline_image_handles = collect_inline_image_handles(&blocks);
         Self {
             label,
             href,
             blocks,
             block_paths,
             image_handles,
+            inline_image_handles,
             raw_html,
         }
     }
@@ -159,6 +166,65 @@ pub fn collect_image_handles(
             _ => {}
         }
     }
+}
+
+/// Stable handles for inline images, keyed by their shared payload pointer.
+pub type InlineImageHandles = HashMap<usize, render::BookImage>;
+
+/// Construct image handles once per document, including nested content.
+pub fn collect_inline_image_handles(blocks: &[ContentBlock]) -> InlineImageHandles {
+    fn spans(spans: &[epub::content::TextSpan], handles: &mut InlineImageHandles) {
+        for image in spans.iter().filter_map(|span| span.image.as_ref()) {
+            let Some(data) = &image.data else { continue };
+            let key = data.as_ptr() as usize;
+            handles.entry(key).or_insert_with(|| {
+                if image.media_type.as_deref() == Some("image/svg+xml") {
+                    render::BookImage::Svg(widget::svg::Handle::from_memory(data.to_vec()))
+                } else {
+                    let bytes = cosmic::iced::core::Bytes::from_owner(data.clone());
+                    render::BookImage::Raster {
+                        handle: widget::image::Handle::from_bytes(bytes),
+                        natural_width: image.natural_width,
+                        natural_height: image.natural_height,
+                    }
+                }
+            });
+        }
+    }
+    fn visit(blocks: &[ContentBlock], handles: &mut InlineImageHandles) {
+        for block in blocks {
+            match block {
+                ContentBlock::Paragraph { spans: content, .. }
+                | ContentBlock::Heading { spans: content, .. }
+                | ContentBlock::Preformatted { spans: content, .. } => spans(content, handles),
+                ContentBlock::UnorderedList { items } | ContentBlock::OrderedList { items, .. } => {
+                    for item in items {
+                        spans(&item.spans, handles);
+                    }
+                }
+                ContentBlock::Table { rows } => {
+                    for cell in rows.iter().flatten() {
+                        spans(&cell.spans, handles);
+                    }
+                }
+                ContentBlock::Figure {
+                    blocks, caption, ..
+                } => {
+                    spans(caption, handles);
+                    visit(blocks, handles);
+                }
+                ContentBlock::Footnote { blocks, .. } => visit(blocks, handles),
+                ContentBlock::BlockQuote { children } => visit(children, handles),
+                ContentBlock::LinkedImage { image, .. } => {
+                    visit(std::slice::from_ref(image.as_ref()), handles)
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut handles = HashMap::new();
+    visit(blocks, &mut handles);
+    handles
 }
 
 /// Load the linear chapters of an EPUB. Call from a blocking thread.
@@ -322,6 +388,75 @@ mod tests {
     use super::*;
 
     #[test]
+    fn inline_handles_share_payload_and_remain_stable_for_cloned_spans() {
+        let blocks = epub::content::parse_html_with_image_resolver(
+            b"<p>before <img src='x.png' alt='x'> after</p>",
+            &mut |_| Some((vec![1, 2, 3], "image/png".into())),
+        );
+        let ContentBlock::Paragraph { spans, .. } = &blocks[0] else {
+            panic!("expected paragraph")
+        };
+        let original = spans.iter().find(|span| span.image.is_some()).unwrap();
+        let duplicate = original.clone();
+        let data = original
+            .image
+            .as_ref()
+            .unwrap()
+            .data
+            .as_ref()
+            .unwrap()
+            .clone();
+        let key = data.as_ptr() as usize;
+        let duplicate_block = ContentBlock::Paragraph {
+            text: "\u{fffc}".into(),
+            spans: vec![duplicate],
+            style: Default::default(),
+        };
+        let mut blocks = blocks;
+        blocks.push(duplicate_block);
+        let handles = collect_inline_image_handles(&blocks);
+        assert_eq!(handles.len(), 1);
+        let render::BookImage::Raster { handle, .. } = &handles[&key] else {
+            panic!("expected raster")
+        };
+        let cloned_handle = handle.clone();
+        assert_eq!(handle, &cloned_handle);
+        let widget::image::Handle::Bytes(_, bytes) = handle else {
+            panic!("expected bytes")
+        };
+        assert_eq!(bytes.as_ptr(), data.as_ptr());
+        assert_eq!(
+            handles.get(&key).map(|h| match h {
+                render::BookImage::Raster { handle, .. } => handle,
+                _ => unreachable!(),
+            }),
+            Some(&cloned_handle)
+        );
+    }
+
+    #[test]
+    fn inline_svg_handle_is_reused() {
+        let blocks = epub::content::parse_html_with_image_resolver(
+            b"<p>A <img src='x.svg' alt='x'> B</p>",
+            &mut |_| Some((b"<svg viewBox='0 0 3 2'/>".to_vec(), "image/svg+xml".into())),
+        );
+        let ContentBlock::Paragraph { spans, .. } = &blocks[0] else {
+            panic!("expected paragraph")
+        };
+        let image = spans.iter().find_map(|span| span.image.as_ref()).unwrap();
+        let key = image.data.as_ref().unwrap().as_ptr() as usize;
+        let handles = collect_inline_image_handles(&blocks);
+        let render::BookImage::Svg(handle) = &handles[&key] else {
+            panic!("expected svg")
+        };
+        let cloned = handle.clone();
+        assert_eq!(handle, &cloned);
+        assert!(
+            matches!(handles.get(&key), Some(render::BookImage::Svg(cached)) if cached == &cloned)
+        );
+    }
+
+    #[test]
     fn split_nested_list_locators_resolve_to_the_original_block() {
         let html =
             b"<html><body><ol><li>one<ul><li>nested</li></ul></li><li>two</li></ol></body></html>";
@@ -367,3 +502,4 @@ mod tests {
         assert_eq!(cloned.image_handles()[&key], chapter.image_handles()[&key]);
     }
 }
+pub mod inline;

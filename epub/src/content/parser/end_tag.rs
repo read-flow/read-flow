@@ -17,21 +17,37 @@ fn append_list_paragraphs(
     mut text: String,
     mut spans: Vec<TextSpan>,
     children: Vec<ContentBlock>,
+    source_element: usize,
+    capture_origins: bool,
 ) -> (String, Vec<TextSpan>) {
+    let mut separator = 0;
     let mut append = |value: String, child_spans: Vec<TextSpan>| {
         if !text.is_empty() {
             text.push('\n');
             spans.push(TextSpan {
+                origins: if capture_origins {
+                    vec![crate::content::block::TextOrigin::Synthetic {
+                        element: source_element,
+                        kind: 2,
+                        ordinal: separator,
+                    }]
+                } else {
+                    Vec::new()
+                },
+                image: None,
                 text: "\n".into(),
                 style: InlineStyle::default(),
                 link: None,
                 color: None,
                 font_size_em: None,
             });
+            separator += 1;
         }
         text.push_str(&value);
         if child_spans.is_empty() {
             spans.push(TextSpan {
+                origins: Vec::new(),
+                image: None,
                 text: value,
                 style: InlineStyle::default(),
                 link: None,
@@ -150,8 +166,54 @@ pub(super) fn handle_end_tag(state: &mut SinkState, tag_name: &str, entry: Stack
             })
             && !entry.spans.is_empty()
         {
-            entry.spans.first_mut().unwrap().text.insert(0, '[');
-            entry.spans.last_mut().unwrap().text.push(']');
+            if entry.spans.iter().any(|span| span.image.is_some()) {
+                let mut opening = entry.spans.first().unwrap().clone();
+                opening.text = "[".into();
+                opening.origins = if state.capture_origins {
+                    vec![crate::content::block::TextOrigin::Synthetic {
+                        element: entry.source_element,
+                        kind: 1,
+                        ordinal: 0,
+                    }]
+                } else {
+                    Vec::new()
+                };
+                opening.image = None;
+                let mut closing = entry.spans.last().unwrap().clone();
+                closing.text = "]".into();
+                closing.origins = if state.capture_origins {
+                    vec![crate::content::block::TextOrigin::Synthetic {
+                        element: entry.source_element,
+                        kind: 1,
+                        ordinal: 1,
+                    }]
+                } else {
+                    Vec::new()
+                };
+                closing.image = None;
+                entry.spans.insert(0, opening);
+                entry.spans.push(closing);
+            } else {
+                entry.spans.first_mut().unwrap().text.insert(0, '[');
+                entry.spans.last_mut().unwrap().text.push(']');
+                if state.capture_origins {
+                    entry.spans.first_mut().unwrap().origins.insert(
+                        0,
+                        crate::content::block::TextOrigin::Synthetic {
+                            element: entry.source_element,
+                            kind: 1,
+                            ordinal: 0,
+                        },
+                    );
+                    entry.spans.last_mut().unwrap().origins.push(
+                        crate::content::block::TextOrigin::Synthetic {
+                            element: entry.source_element,
+                            kind: 1,
+                            ordinal: 1,
+                        },
+                    );
+                }
+            }
         }
         if let Some(parent) = state.stack.last_mut() {
             // Flush parent's pending text so span ordering is preserved.
@@ -375,7 +437,13 @@ pub(super) fn handle_end_tag(state: &mut SinkState, tag_name: &str, entry: Stack
                     paragraphs.push(children.next().expect("peeked child"));
                 }
                 let nested: Vec<_> = children.collect();
-                let (text, spans) = append_list_paragraphs(text, spans, paragraphs);
+                let (text, spans) = append_list_paragraphs(
+                    text,
+                    spans,
+                    paragraphs,
+                    entry.source_element,
+                    state.capture_origins,
+                );
                 if parent.list_items.is_empty() {
                     // Keep the original list path for its first segment so saved
                     // positions from before a list was split still resolve there.

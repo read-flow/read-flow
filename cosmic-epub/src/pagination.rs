@@ -159,6 +159,7 @@ pub(crate) fn slice_spans(spans: &[TextSpan], start_char: usize, end_char: usize
         let sliced = span.text[byte_start..byte_end].to_string();
         if !sliced.is_empty() {
             result.push(TextSpan {
+                origins: Vec::new(),
                 text: sliced,
                 ..span.clone()
             });
@@ -204,8 +205,25 @@ impl ParagraphContent<'_> {
         content_width: f32,
         font_size: f32,
         family: font::Family,
+        max_image_height: f32,
     ) -> f32 {
         let (top, bottom) = render::block_margins(self.style);
+        if self.spans.iter().any(|span| span.image.is_some()) {
+            let layout = crate::inline::layout_with_font(
+                &render::inline_items(self.spans),
+                content_width,
+                (max_image_height - top - bottom).max(0.0),
+                render::paragraph_font_size(self.style, font_size),
+                family,
+                self.style.text_align.as_ref(),
+            );
+            let start_top = layout
+                .lines
+                .iter()
+                .find(|line| line.end > start || line.start == start)
+                .map_or(layout.height, |line| line.top);
+            return layout.height - start_top + top + bottom;
+        }
         let layout = self.layout_from(start, content_width, font_size, family);
         layout.min_bounds().height + top + bottom
     }
@@ -223,8 +241,31 @@ impl ParagraphContent<'_> {
         font_size: f32,
         family: font::Family,
         available_height: f32,
+        max_image_height: f32,
     ) -> Option<usize> {
         let (top, bottom) = render::block_margins(self.style);
+        if self.spans.iter().any(|span| span.image.is_some()) {
+            let layout = crate::inline::layout_with_font(
+                &render::inline_items(self.spans),
+                content_width,
+                (max_image_height - top - bottom).max(0.0),
+                render::paragraph_font_size(self.style, font_size),
+                family,
+                self.style.text_align.as_ref(),
+            );
+            let mut lines = layout
+                .lines
+                .iter()
+                .skip_while(|line| line.end <= start && line.start != start);
+            let first = lines.next()?;
+            let available = available_height - top - bottom;
+            if first.height > available {
+                return None;
+            }
+            return lines
+                .find(|line| line.top + line.height - first.top > available)
+                .map(|line| line.start);
+        }
         let layout = self.layout_from(start, content_width, font_size, family);
         first_overflowing_char(&layout, available_height - top - bottom)
             .map(|offset| start + offset)
@@ -277,7 +318,13 @@ fn effective_block_height(
             spans,
             style: &ctx.paragraph_style(style),
         }
-        .height_from(from.char_offset, content_width, ctx.font_size, ctx.family),
+        .height_from(
+            from.char_offset,
+            content_width,
+            ctx.font_size,
+            ctx.family,
+            ctx.max_image_height,
+        ),
         _ => measurer.height(
             render_block_part(ctx, block, from, None, BlockHighlight::None),
             content_width,
@@ -351,7 +398,7 @@ pub fn render_block_part<'a>(
     }
     if let Some((items, ordered_start)) = list_parts(block) {
         return render::apply_highlight(
-            render_partial_list(items, ordered_start, from, to, ctx.font_size, ctx.family),
+            render_partial_list(items, ordered_start, from, to, ctx),
             highlight,
         );
     }
@@ -359,10 +406,7 @@ pub fn render_block_part<'a>(
         return render::apply_highlight(ctx.render_partial_container(block, from, to), highlight);
     }
     if let ContentBlock::Table { rows } = block {
-        return render::apply_highlight(
-            render::render_table_rows(rows, from, to, ctx.font_size, ctx.family),
-            highlight,
-        );
+        return render::apply_highlight(render::render_table_rows(rows, from, to, ctx), highlight);
     }
     let end = to.map_or(usize::MAX, |cut| cut.char_offset);
     match block {
@@ -370,6 +414,16 @@ pub fn render_block_part<'a>(
             let char_count = text.chars().count();
             let s = from.char_offset.min(char_count);
             let e = end.min(char_count);
+            if spans.iter().any(|span| span.image.is_some()) {
+                return render::render_inline_paragraph(
+                    ctx,
+                    spans,
+                    &ctx.paragraph_style(style),
+                    Some((s, e)),
+                    highlight,
+                    false,
+                );
+            }
             render_partial_paragraph(
                 text[char_offset_to_byte(text, s)..char_offset_to_byte(text, e)].to_string(),
                 slice_spans(spans, s, e),
@@ -560,12 +614,56 @@ fn split_list(
     font_size: f32,
     family: font::Family,
     available_height: f32,
+    max_image_height: f32,
 ) -> Option<BlockCut> {
     let mut used = 0.0;
     for (i, part) in render::list_item_parts(items, ordered_start, from, None)
         .iter()
         .enumerate()
     {
+        let item = &items[part.index];
+        if item.spans.iter().any(|span| span.image.is_some()) {
+            let (spans, prefix_len) = render::inline_list_spans(item, ordered_start, part.index);
+            let layout = crate::inline::layout_with_font(
+                &render::inline_prefixed_items(&spans),
+                content_width,
+                max_image_height,
+                font_size,
+                family,
+                None,
+            );
+            let start = if part.start == 0 {
+                0
+            } else {
+                prefix_len + part.start
+            };
+            let mut lines = layout
+                .lines
+                .iter()
+                .skip_while(|line| line.end <= start && line.start != start);
+            let Some(first) = lines.next() else { continue };
+            let spacing = if i > 0 {
+                render::list_item_spacing()
+            } else {
+                0.0
+            };
+            let available = available_height - used - spacing;
+            if layout.height - first.top <= available {
+                used += spacing + layout.height - first.top;
+                continue;
+            }
+            let offset = if first.height > available {
+                0
+            } else {
+                lines
+                    .find(|line| line.top + line.height - first.top > available)
+                    .map_or(0, |line| line.start.saturating_sub(prefix_len))
+            };
+            return Some(BlockCut {
+                child: part.index,
+                char_offset: offset,
+            });
+        }
         let spans = render::list_item_part_spans(&items[part.index], part, family, font_size);
         let layout = render::layout_list_item(&spans, family, font_size, content_width);
         let spacing = if i > 0 {
@@ -723,29 +821,60 @@ fn split_container(
         let child_cut = match (block, child) {
             (ContentBlock::Footnote { id, .. }, ContentBlock::Paragraph { text, spans, .. }) => {
                 let start = child_from.char_offset;
-                let spans = render::footnote_paragraph_spans(
-                    id,
-                    index,
-                    text,
-                    spans,
-                    start,
-                    usize::MAX,
-                    ctx.family,
-                    ctx.font_size,
-                );
-                // The prefix is laid out before the text, on its first line.
-                let prefix_len = spans[0].text.chars().count();
-                let layout = render::layout_paragraph(
-                    &spans,
-                    &ctx.paragraph_style(&BlockStyle::default()),
-                    ctx.family,
-                    child_ctx.font_size,
-                    width,
-                );
-                first_overflowing_char(&layout, available - used - gap).map(|offset| BlockCut {
-                    child: 0,
-                    char_offset: start + offset.saturating_sub(prefix_len),
-                })
+                if spans.iter().any(|span| span.image.is_some()) {
+                    let (full, prefix_len) = render::inline_footnote_spans(id, index, spans);
+                    let default_style = BlockStyle::default();
+                    let style = ctx.paragraph_style(&default_style);
+                    let layout = crate::inline::layout_with_font(
+                        &render::inline_prefixed_items(&full),
+                        width,
+                        child_ctx.max_image_height,
+                        child_ctx.font_size,
+                        ctx.family,
+                        style.text_align.as_ref(),
+                    );
+                    let offset = if start == 0 { 0 } else { prefix_len + start };
+                    let mut lines = layout
+                        .lines
+                        .iter()
+                        .skip_while(|line| line.end <= offset && line.start != offset);
+                    let first = lines.next()?;
+                    let free = available - used - gap;
+                    if first.height > free {
+                        None
+                    } else {
+                        lines
+                            .find(|line| line.top + line.height - first.top > free)
+                            .map(|line| BlockCut {
+                                child: 0,
+                                char_offset: line.start.saturating_sub(prefix_len),
+                            })
+                    }
+                } else {
+                    let spans = render::footnote_paragraph_spans(
+                        id,
+                        index,
+                        text,
+                        spans,
+                        start,
+                        usize::MAX,
+                        ctx.family,
+                        ctx.font_size,
+                    );
+                    // The prefix is laid out before the text, on its first line.
+                    let prefix_len = spans[0].text.chars().count();
+                    let layout = render::layout_paragraph(
+                        &spans,
+                        &ctx.paragraph_style(&BlockStyle::default()),
+                        ctx.family,
+                        child_ctx.font_size,
+                        width,
+                    );
+                    first_overflowing_char(&layout, available - used - gap).map(|offset| BlockCut {
+                        child: 0,
+                        char_offset: start + offset.saturating_sub(prefix_len),
+                    })
+                }
             }
             _ => try_split_block(
                 &child_ctx,
@@ -836,13 +965,7 @@ fn table_repeats_header(
         char_offset: 0,
     };
     let height = measurer.height(
-        render::render_table_rows(
-            rows,
-            BlockCut::default(),
-            Some(first_body_row),
-            ctx.font_size,
-            ctx.family,
-        ),
+        render::render_table_rows(rows, BlockCut::default(), Some(first_body_row), ctx),
         content_width,
     );
     height <= page_height
@@ -879,7 +1002,7 @@ fn split_table(
     let mut used = 0.0;
     for part in render::table_part_rows(rows, from, None) {
         used += measurer.height(
-            render::render_table_row(&rows[part.index], part.divider, ctx.font_size, ctx.family),
+            render::render_table_row(&rows[part.index], part.divider, ctx),
             content_width,
         );
         if used > available_height {
@@ -933,6 +1056,7 @@ pub fn try_split_block(
             font_size,
             family,
             available_height,
+            ctx.max_image_height,
         )
         .filter(|cut| *cut > from);
     }
@@ -952,6 +1076,7 @@ pub fn try_split_block(
             font_size,
             family,
             available_height,
+            ctx.max_image_height,
         ),
         ContentBlock::Preformatted { text, spans, .. } => split_preformatted(
             text,
@@ -1249,6 +1374,179 @@ mod tests {
     use super::*;
 
     #[test]
+    fn list_marker_and_full_width_image_make_pagination_progress() {
+        let spans = vec![TextSpan {
+            origins: Vec::new(),
+            text: "\u{fffc}".into(),
+            image: Some(epub::InlineImage {
+                id: 1,
+                alt: String::new(),
+                data: Some(vec![1].into()),
+                media_type: None,
+                natural_width: 200,
+                natural_height: 80,
+            }),
+            style: Default::default(),
+            link: None,
+            color: None,
+            font_size_em: None,
+        }];
+        let items = vec![ListItem {
+            text: "\u{fffc}".into(),
+            spans,
+            style: Default::default(),
+        }];
+        let (source, _) = render::inline_list_spans(&items[0], None, 0);
+        let layout = crate::inline::layout_with_font(
+            &render::inline_prefixed_items(&source),
+            120.0,
+            100.0,
+            16.0,
+            font::Family::SansSerif,
+            None,
+        );
+        assert_eq!(
+            layout.lines.len(),
+            1,
+            "list marker must remain with its first image"
+        );
+    }
+
+    #[test]
+    fn tall_inline_image_respects_page_height_after_paragraph_margins() {
+        let spans = vec![TextSpan {
+            origins: Vec::new(),
+            text: "\u{fffc}".into(),
+            image: Some(epub::InlineImage {
+                id: 1,
+                alt: String::new(),
+                data: Some(vec![1].into()),
+                media_type: None,
+                natural_width: 40,
+                natural_height: 1000,
+            }),
+            style: Default::default(),
+            link: None,
+            color: None,
+            font_size_em: None,
+        }];
+        let style = BlockStyle {
+            margin_top_em: Some(0.5),
+            margin_bottom_em: Some(0.5),
+            ..Default::default()
+        };
+        let content = ParagraphContent {
+            text: "\u{fffc}",
+            spans: &spans,
+            style: &style,
+        };
+        let height = content.height_from(0, 200.0, 16.0, font::Family::SansSerif, 100.0);
+        assert!(height <= 100.01, "height was {height}");
+    }
+
+    #[test]
+    fn slicing_an_inline_image_shares_its_payload() {
+        let data: std::sync::Arc<[u8]> = vec![1, 2, 3].into();
+        let spans = vec![TextSpan {
+            origins: Vec::new(),
+            text: "\u{fffc}".into(),
+            image: Some(epub::InlineImage {
+                id: 1,
+                alt: String::new(),
+                data: Some(data.clone()),
+                media_type: None,
+                natural_width: 1,
+                natural_height: 1,
+            }),
+            style: Default::default(),
+            link: Some("#image".into()),
+            color: None,
+            font_size_em: None,
+        }];
+        let sliced = slice_spans(&spans, 0, 1);
+        assert!(std::sync::Arc::ptr_eq(
+            &data,
+            sliced[0].image.as_ref().unwrap().data.as_ref().unwrap()
+        ));
+        assert_eq!(sliced[0].link.as_deref(), Some("#image"));
+    }
+
+    #[test]
+    fn inline_paragraph_cut_uses_full_shaped_unicode_line_boundaries() {
+        let spans = vec![
+            TextSpan {
+                origins: Vec::new(),
+                text: "אבג café ".into(),
+                image: None,
+                style: Default::default(),
+                link: None,
+                color: None,
+                font_size_em: None,
+            },
+            TextSpan {
+                origins: Vec::new(),
+                text: "\u{fffc}".into(),
+                image: Some(epub::InlineImage {
+                    id: 1,
+                    alt: "image".into(),
+                    data: None,
+                    media_type: None,
+                    natural_width: 0,
+                    natural_height: 0,
+                }),
+                style: Default::default(),
+                link: None,
+                color: None,
+                font_size_em: None,
+            },
+            TextSpan {
+                origins: Vec::new(),
+                text: " words follow the picture and wrap across several lines".into(),
+                image: None,
+                style: Default::default(),
+                link: Some("#target".into()),
+                color: None,
+                font_size_em: None,
+            },
+        ];
+        let text: String = spans.iter().map(|span| span.text.as_str()).collect();
+        let style = BlockStyle::default();
+        let content = ParagraphContent {
+            text: &text,
+            spans: &spans,
+            style: &style,
+        };
+        let width = 110.0;
+        let size = 16.0;
+        let family = font::Family::SansSerif;
+        let layout = crate::inline::layout_with_font(
+            &render::inline_items(&spans),
+            width,
+            100.0,
+            size,
+            family,
+            None,
+        );
+        assert!(layout.lines.len() > 2);
+        let first = &layout.lines[0];
+        let cut = content
+            .split_from(0, width, size, family, first.height + 0.1, 100.0)
+            .unwrap();
+        assert_eq!(cut, layout.lines[1].start);
+        let next = content
+            .split_from(
+                cut,
+                width,
+                size,
+                family,
+                layout.lines[1].height + 0.1,
+                100.0,
+            )
+            .unwrap();
+        assert_eq!(next, layout.lines[2].start);
+    }
+
+    #[test]
     fn justified_paragraph_keeps_page_cuts_and_fits_each_fragment() {
         let width = 240.0;
         let height = 75.0;
@@ -1258,13 +1556,18 @@ mod tests {
             family: font::Family::SansSerif,
             max_image_height: height,
             copy_code_label: String::new,
+            open_image_label: || "Open image".into(),
+            open_link_label: || "Open link".into(),
             image_handles: &Default::default(),
+            inline_image_handles: &Default::default(),
         };
         let text =
             "The reader can justify prose without changing where the lines wrap. ".repeat(12);
         let split = 40;
         let spans = [
             TextSpan {
+                origins: Vec::new(),
+                image: None,
                 text: text[..split].to_owned(),
                 style: epub::InlineStyle {
                     bold: true,
@@ -1275,6 +1578,8 @@ mod tests {
                 font_size_em: None,
             },
             TextSpan {
+                origins: Vec::new(),
+                image: None,
                 text: text[split..].to_owned(),
                 style: epub::InlineStyle {
                     italic: true,

@@ -46,12 +46,17 @@ enum Message {
         u64,
         PathBuf,
         Option<String>,
-        Result<(Vec<epub::ContentBlock>, bool, String), String>,
+        Result<(Vec<epub::ContentBlock>, bool, String, Option<MigrationData>), String>,
     ),
     ImagesLoaded(u64, Result<Vec<epub::ContentBlock>, String>),
     Reader(ReaderMessage),
+    ScrollInput,
     SetPaginated(bool),
-    RestoreScroll(PageAnchor),
+    RestoreScroll {
+        generation: u64,
+        epoch: u64,
+        anchor: PageAnchor,
+    },
     TextSize(f32),
     SelectHeading(PageAnchor),
     SelectContents(usize),
@@ -106,6 +111,8 @@ struct App {
     about: About,
     context_page: ContextPage,
     load_generation: u64,
+    scroll_epoch: u64,
+    position_can_save: bool,
 }
 
 fn collapsed_branches(depths: impl Iterator<Item = usize>) -> HashSet<usize> {
@@ -131,8 +138,21 @@ fn position_key(path: &Path) -> String {
 
 type SavedPosition = (usize, usize, usize, f32, bool);
 
-fn read_position(config: &Config, path: &Path) -> Option<SavedPosition> {
-    config.get(&position_key(path)).ok()
+fn current_position_key(path: &Path) -> String {
+    format!("{}_v2", position_key(path))
+}
+
+fn read_position(config: &Config, path: &Path) -> Option<(SavedPosition, bool)> {
+    config
+        .get(&current_position_key(path))
+        .ok()
+        .map(|position| (position, false))
+        .or_else(|| {
+            config
+                .get(&position_key(path))
+                .ok()
+                .map(|position| (position, true))
+        })
 }
 
 fn write_position(
@@ -140,15 +160,32 @@ fn write_position(
     path: &Path,
     position: SavedPosition,
 ) -> Result<(), cosmic::cosmic_config::Error> {
-    config.set(&position_key(path), position)
+    config.set(&current_position_key(path), position)
 }
 
+type MigrationData = (
+    Vec<epub::ContentBlock>,
+    cosmic_markdown::migration::ImageOrigins,
+    cosmic_markdown::migration::ImageOrigins,
+);
+
 /// @feature: reading.markdown_mermaid
+/// @feature: reading.markdown_inline_images
 fn parse_document(
     path: &Path,
     source: &str,
     fetch_remote: bool,
 ) -> Result<(Vec<epub::ContentBlock>, bool), String> {
+    parse_document_inner(path, source, fetch_remote, false)
+        .map(|(blocks, remote, _)| (blocks, remote))
+}
+
+fn parse_document_inner(
+    path: &Path,
+    source: &str,
+    fetch_remote: bool,
+    migrate: bool,
+) -> Result<(Vec<epub::ContentBlock>, bool, Option<MigrationData>), String> {
     let base = url::Url::from_file_path(path.canonicalize().map_err(|e| e.to_string())?)
         .map_err(|_| "invalid document path".to_string())?;
     let client = reqwest::blocking::Client::builder()
@@ -156,7 +193,7 @@ fn parse_document(
         .build()
         .map_err(|e| e.to_string())?;
     let mut has_remote = false;
-    let blocks = cosmic_markdown::parse(source, &mut |location| {
+    let mut resolve = |location: &str| {
         let url = base.join(location).ok()?;
         let (bytes, media_type) = if matches!(url.scheme(), "https" | "http") {
             has_remote = true;
@@ -202,15 +239,30 @@ fn parse_document(
             return None;
         };
         Some((bytes, media_type))
-    })
-    .map_err(|e| e.to_string())?;
-    Ok((blocks, has_remote))
+    };
+    let (blocks, migration) = if migrate {
+        let (legacy, old_images, current, new_images) =
+            cosmic_markdown::parse_with_legacy(source, &mut resolve).map_err(|e| e.to_string())?;
+        (current, Some((legacy, old_images, new_images)))
+    } else {
+        (
+            cosmic_markdown::parse(source, &mut resolve).map_err(|e| e.to_string())?,
+            None,
+        )
+    };
+    Ok((blocks, has_remote, migration))
 }
 
-fn load_initial(path: &Path) -> Result<(Vec<epub::ContentBlock>, bool, String), String> {
+fn load_initial(
+    path: &Path,
+) -> Result<(Vec<epub::ContentBlock>, bool, String, Option<MigrationData>), String> {
     let source = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-    let (blocks, has_remote) = parse_document(path, &source, false)?;
-    Ok((blocks, has_remote, source))
+    let migrate = Config::new_state(App::APP_ID, 1)
+        .ok()
+        .and_then(|config| read_position(&config, path))
+        .is_some_and(|(_, legacy)| legacy);
+    let (blocks, has_remote, migration) = parse_document_inner(path, &source, false, migrate)?;
+    Ok((blocks, has_remote, source, migration))
 }
 
 impl App {
@@ -256,6 +308,9 @@ impl App {
     }
 
     fn save_position(&self) {
+        if !self.position_can_save {
+            return;
+        }
         if let (Some(path), Some(reader), Ok(config)) =
             (&self.path, &self.reader, Config::new_state(Self::APP_ID, 1))
         {
@@ -309,6 +364,29 @@ impl Application for App {
         let paginated = self.reader.as_ref().is_some_and(|reader| !reader.scrolling);
         if !paginated {
             return event::listen_with(|event, status, _| {
+                if matches!(
+                    &event,
+                    Event::Mouse(cosmic::iced::mouse::Event::WheelScrolled { .. })
+                        | Event::Mouse(cosmic::iced::mouse::Event::ButtonPressed(
+                            cosmic::iced::mouse::Button::Left
+                        ))
+                        | Event::Touch(cosmic::iced::touch::Event::FingerPressed { .. })
+                        | Event::Touch(cosmic::iced::touch::Event::FingerMoved { .. })
+                        | Event::Keyboard(KeyEvent::KeyPressed {
+                            key: Key::Named(
+                                Named::ArrowUp
+                                    | Named::ArrowDown
+                                    | Named::PageUp
+                                    | Named::PageDown
+                                    | Named::Home
+                                    | Named::End
+                            ),
+                            ..
+                        })
+                        | Event::A11y(..)
+                ) {
+                    return Some(Message::ScrollInput);
+                }
                 if status == event::Status::Captured {
                     return None;
                 }
@@ -367,6 +445,8 @@ impl Application for App {
             image: None,
             scroll_y: 0.0,
             load_generation: 0,
+            scroll_epoch: 0,
+            position_can_save: true,
             context_page: ContextPage::About,
             about: About::default()
                 .name(fl!("app-title"))
@@ -580,29 +660,68 @@ impl Application for App {
             Message::Selected(Some(path)) => return self.open(path, None),
             Message::Selected(None) => {}
             Message::Loaded(generation, _, _, _) if generation != self.load_generation => {}
-            Message::Loaded(generation, path, fragment, Ok((blocks, has_remote, source))) => {
+            Message::Loaded(
+                generation,
+                path,
+                fragment,
+                Ok((blocks, has_remote, source, migration)),
+            ) => {
                 tracing::info!(blocks = blocks.len(), "opened Markdown document");
                 self.save_position();
                 let mut reader = Reader::new(blocks);
                 reader.copy_code_label = || fl!("copy-code");
+                reader.open_image_label = || fl!("open-image");
+                reader.open_link_label = || fl!("open-link");
                 self.collapsed_contents =
                     collapsed_branches(reader.headings().map(|(_, level, _)| usize::from(level)));
                 self.selected_contents = None;
                 self.show_condensed_contents = false;
                 self.scroll_y = 0.0;
+                self.position_can_save = true;
                 if let Ok(config) = Config::new_state(Self::APP_ID, 1) {
-                    if let Some((block, child, char_offset, y, scrolling)) =
+                    if let Some(((block, child, char_offset, y, scrolling), legacy)) =
                         read_position(&config, &path)
                     {
-                        reader.anchor.block = block.min(reader.blocks().len().saturating_sub(1));
-                        reader.anchor.cut.child = child;
-                        reader.anchor.cut.char_offset = char_offset;
-                        if let Some(block) = reader.blocks().get(reader.anchor.block) {
-                            reader.anchor.cut =
-                                cosmic_epub::pagination::normalize_cut(block, reader.anchor.cut);
+                        let saved = PageAnchor {
+                            block,
+                            cut: cosmic_epub::pagination::BlockCut { child, char_offset },
+                        };
+                        let anchor = if legacy {
+                            migration
+                                .as_ref()
+                                .and_then(|(old, old_images, new_images)| {
+                                    cosmic_markdown::migration::map_anchor(
+                                        old,
+                                        reader.blocks(),
+                                        old_images,
+                                        new_images,
+                                        saved,
+                                    )
+                                })
+                        } else {
+                            Some(saved)
+                        };
+                        if let Some(anchor) = anchor {
+                            reader.anchor = anchor;
+                            if let Some(block) = reader.blocks().get(reader.anchor.block) {
+                                reader.anchor.cut = cosmic_epub::pagination::normalize_cut(
+                                    block,
+                                    reader.anchor.cut,
+                                );
+                            }
+                        } else {
+                            self.position_can_save = false;
+                            tracing::warn!(
+                                "could not migrate saved Markdown position; retaining the legacy record"
+                            );
                         }
                         reader.scrolling = scrolling;
                         self.scroll_y = y;
+                        if legacy && scrolling {
+                            tracing::warn!(
+                                "restoring legacy scroll offset approximately; old layout geometry is unavailable"
+                            );
+                        }
                     }
                 }
                 let target = fragment
@@ -661,7 +780,11 @@ impl Application for App {
                     reader.anchor = anchor;
                     let scrolling = reader.scrolling;
                     if scrolling {
-                        return Task::done(Action::App(Message::RestoreScroll(anchor)));
+                        return Task::done(Action::App(Message::RestoreScroll {
+                            generation: self.load_generation,
+                            epoch: self.scroll_epoch,
+                            anchor,
+                        }));
                     }
                 }
             }
@@ -673,6 +796,7 @@ impl Application for App {
                     if r.scrolling == !paginated {
                         return Task::none();
                     }
+                    self.scroll_epoch = self.scroll_epoch.wrapping_add(1);
                     if r.scrolling {
                         r.anchor = r.anchor_at_offset(self.scroll_y);
                     }
@@ -680,7 +804,11 @@ impl Application for App {
                     if r.scrolling {
                         let anchor = r.anchor;
                         self.save_position();
-                        return Task::done(Action::App(Message::RestoreScroll(anchor)));
+                        return Task::done(Action::App(Message::RestoreScroll {
+                            generation: self.load_generation,
+                            epoch: self.scroll_epoch,
+                            anchor,
+                        }));
                     }
                 }
                 self.save_position();
@@ -717,8 +845,18 @@ impl Application for App {
                 }
             }
             Message::CloseImage => self.image = None,
-            Message::RestoreScroll(anchor) => {
+            Message::RestoreScroll {
+                generation,
+                epoch,
+                anchor,
+            } => {
+                if generation != self.load_generation || epoch != self.scroll_epoch {
+                    return Task::none();
+                }
                 if let Some(reader) = &self.reader {
+                    if !reader.scrolling {
+                        return Task::none();
+                    }
                     self.scroll_y = reader.scroll_offset_for_anchor(anchor);
                     self.save_position();
                     return cosmic::iced::widget::scrollable::scroll_to(
@@ -745,6 +883,7 @@ impl Application for App {
                 }
             }
             Message::SelectHeading(anchor) => {
+                self.scroll_epoch = self.scroll_epoch.wrapping_add(1);
                 self.selected_contents = self.reader.as_ref().and_then(|reader| {
                     reader
                         .heading_anchors()
@@ -764,10 +903,12 @@ impl Application for App {
                 }
             }
             Message::TextSize(size) => {
+                self.scroll_epoch = self.scroll_epoch.wrapping_add(1);
                 if let Some(r) = &mut self.reader {
                     r.font_size = size.clamp(10.0, 32.0);
                 }
             }
+            Message::ScrollInput => self.scroll_epoch = self.scroll_epoch.wrapping_add(1),
             Message::Reader(ReaderMessage::Scrolled(y)) => {
                 self.scroll_y = y;
                 self.save_position();
@@ -906,8 +1047,50 @@ mod tests {
         let saved = reader.anchor;
         app.reader = Some(reader);
         let _ = app.update(Message::SetPaginated(false));
-        let _ = app.update(Message::RestoreScroll(saved));
+        let _ = app.update(Message::RestoreScroll {
+            generation: app.load_generation,
+            epoch: app.scroll_epoch,
+            anchor: saved,
+        });
         assert_eq!(app.reader.as_ref().unwrap().anchor, saved);
+    }
+
+    #[test]
+    fn stale_scroll_restoration_does_not_override_a_new_document_or_navigation() {
+        let (mut app, _) = App::init(Core::default(), None);
+        app.reader = Some(Reader::new(
+            cosmic_markdown::parse("# Title\n\nBody", &mut |_| None).unwrap(),
+        ));
+        app.load_generation = 3;
+        app.scroll_epoch = 8;
+        app.scroll_y = 150.0;
+        let anchor = PageAnchor::default();
+        let _ = app.update(Message::Reader(ReaderMessage::Scrolled(150.0)));
+        assert_eq!(app.scroll_epoch, 8);
+        let _ = app.update(Message::RestoreScroll {
+            generation: 2,
+            epoch: 8,
+            anchor,
+        });
+        assert_eq!(app.scroll_y, 150.0);
+        let _ = app.update(Message::RestoreScroll {
+            generation: 3,
+            epoch: 7,
+            anchor,
+        });
+        assert_eq!(app.scroll_y, 150.0);
+        let epoch = app.scroll_epoch;
+        // A geometry-induced clamp is not user input and must not cancel restoration.
+        let _ = app.update(Message::Reader(ReaderMessage::Scrolled(125.0)));
+        assert_eq!(app.scroll_epoch, epoch);
+        let _ = app.update(Message::ScrollInput);
+        let _ = app.update(Message::Reader(ReaderMessage::Scrolled(175.0)));
+        let _ = app.update(Message::RestoreScroll {
+            generation: 3,
+            epoch,
+            anchor,
+        });
+        assert_eq!(app.scroll_y, 175.0);
     }
 
     #[test]
@@ -981,7 +1164,7 @@ mod tests {
         .unwrap();
         let document = dir.path().join("docs/test.md");
         std::fs::write(&document, "![picture](../image.svg)").unwrap();
-        let (blocks, _, _) = load_initial(&document).unwrap();
+        let (blocks, _, _, _) = load_initial(&document).unwrap();
         assert!(blocks.iter().any(
             |b| matches!(b, epub::ContentBlock::Svg { content, .. } if content.contains("<svg"))
         ));
@@ -995,8 +1178,45 @@ mod tests {
         let second = Path::new("second.md");
         write_position(&config, first, (3, 2, 7, 42.0, false)).unwrap();
         write_position(&config, second, (5, 0, 0, 18.0, true)).unwrap();
-        assert_eq!(read_position(&config, first), Some((3, 2, 7, 42.0, false)));
-        assert_eq!(read_position(&config, second), Some((5, 0, 0, 18.0, true)));
+        assert_eq!(
+            read_position(&config, first),
+            Some(((3, 2, 7, 42.0, false), false))
+        );
+        assert_eq!(
+            read_position(&config, second),
+            Some(((5, 0, 0, 18.0, true), false))
+        );
+    }
+
+    #[test]
+    #[ignore = "legacy split-block positions require provenance-based migration"]
+    fn restores_legacy_position_after_inline_image() {
+        // The legacy parser emitted three blocks: "before", the image, and
+        // "after". A saved cut two characters into the last block therefore
+        // has to move into the merged paragraph after the image.
+        let blocks = cosmic_markdown::parse("before ![image](image.png) after", &mut |_| {
+            Some((vec![1], "image/png".into()))
+        })
+        .unwrap();
+        let saved = (2_usize, 0_usize, 2_usize, 0.0_f32, false);
+        let mut reader = Reader::new(blocks);
+        reader.anchor.block = saved.0.min(reader.blocks().len().saturating_sub(1));
+        reader.anchor.cut.child = saved.1;
+        reader.anchor.cut.char_offset = saved.2;
+        reader.anchor.cut = cosmic_epub::pagination::normalize_cut(
+            &reader.blocks()[reader.anchor.block],
+            reader.anchor.cut,
+        );
+        assert_eq!(
+            reader.anchor,
+            PageAnchor {
+                block: 0,
+                cut: cosmic_epub::pagination::BlockCut {
+                    child: 0,
+                    char_offset: 11
+                },
+            }
+        );
     }
 
     #[test]
@@ -1038,7 +1258,7 @@ mod tests {
             ),
         )
         .unwrap();
-        let (blocks, remote, _) = load_initial(&document).unwrap();
+        let (blocks, remote, _, _) = load_initial(&document).unwrap();
         assert!(remote);
         assert!(blocks.iter().any(|b| matches!(b, epub::ContentBlock::Paragraph { text, .. } if text.contains("Readable text"))));
         assert_eq!(

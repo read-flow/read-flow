@@ -1,5 +1,7 @@
 app-title = Markdown Reader
 open = Open
+open-image = Open image
+open-link = Open link
 menu-file = File
 menu-view = View
 toggle-contents = Toggle contents

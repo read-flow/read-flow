@@ -26,3 +26,14 @@ async fn mermaid_code_block_is_rendered(_world: &mut BddWorld) {
         matches!(&blocks[0], epub::ContentBlock::Svg { content, .. } if content.contains("<svg"))
     );
 }
+
+#[then("a Markdown paragraph retains its inline image between its text")]
+async fn inline_image_in_markdown_paragraph(_world: &mut BddWorld) {
+    let blocks = cosmic_markdown::parse("Before ![diagram](a.png) after", &mut |_| None)
+        .expect("parse Markdown");
+    let epub::ContentBlock::Paragraph { text, spans, .. } = &blocks[0] else {
+        panic!("expected a paragraph");
+    };
+    assert_eq!(text, "Before \u{fffc} after");
+    assert!(spans.iter().any(|span| span.image.is_some()));
+}

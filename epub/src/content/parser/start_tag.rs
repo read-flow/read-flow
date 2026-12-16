@@ -11,6 +11,7 @@ use super::util::parse_viewbox_str;
 use super::util::style_for_tag;
 use crate::content::block::BlockStyle;
 use crate::content::block::ContentBlock;
+use crate::content::block::InlineImage;
 use crate::content::block::InlineStyle;
 use crate::content::block::TextSpan;
 use crate::content::resolve::base_dir;
@@ -61,6 +62,15 @@ fn handle_start_tag_inner(
         state.count_element_child();
         if let Some(entry) = state.stack.last_mut() {
             entry.text.push('\n');
+            if state.capture_origins {
+                entry
+                    .text_origins
+                    .push(crate::content::block::TextOrigin::Synthetic {
+                        element: state.element_event,
+                        kind: 0,
+                        ordinal: 0,
+                    });
+            }
         }
         return;
     }
@@ -185,7 +195,19 @@ fn handle_start_tag_inner(
     }
 
     // Generic block-level element: build a new stack entry
-    let mut entry = StackEntry::new(tag_name);
+    let mut entry = if tag_name == "span" && state.base_href.is_none() {
+        let parent = state.stack.last();
+        let mut entry = StackEntry::new_with_style(
+            tag_name,
+            parent.map(|p| p.inline_style.clone()).unwrap_or_default(),
+            parent.and_then(|p| p.link.clone()),
+        );
+        entry.span_color = parent.and_then(|p| p.span_color);
+        entry.span_font_size_em = parent.and_then(|p| p.span_font_size_em);
+        entry
+    } else {
+        StackEntry::new(tag_name)
+    };
 
     entry.element_id = find_attr(attrs, "id");
 
@@ -223,6 +245,42 @@ fn handle_img(state: &mut SinkState, attrs: &[html5ever::Attribute]) {
             .as_deref()
             .map_or_else(|| src.clone(), |href| resolve_href(base_dir(href), &src));
         let media_type = guess_media_type(&resolved);
+
+        if state.base_href.is_none() && !state.legacy_markdown_images {
+            let id = state.image_counter;
+            state.image_counter += 1;
+            if let Some(entry) = state.stack.last_mut() {
+                entry.flush_text();
+                entry.spans.push(TextSpan {
+                    origins: if state.capture_origins {
+                        vec![crate::content::block::TextOrigin::Image { occurrence: id }]
+                    } else {
+                        Vec::new()
+                    },
+                    image: Some(InlineImage {
+                        id,
+                        alt: alt.clone(),
+                        data: None,
+                        media_type: None,
+                        natural_width: 0,
+                        natural_height: 0,
+                    }),
+                    text: "\u{fffc}".into(),
+                    style: entry.inline_style.clone(),
+                    link: entry.link.clone(),
+                    color: entry.span_color,
+                    font_size_em: entry.span_font_size_em,
+                });
+            }
+            state.pending_images.push((
+                id,
+                PendingImage {
+                    resolved_path: resolved,
+                    alt,
+                },
+            ));
+            return;
+        }
 
         // Insert a placeholder block and record it for later resolution
         let id = state.image_counter;
@@ -268,6 +326,8 @@ fn handle_img(state: &mut SinkState, attrs: &[html5ever::Attribute]) {
         entry.children.push(ContentBlock::Paragraph {
             text: format!("[{alt}]"),
             spans: vec![TextSpan {
+                origins: Vec::new(),
+                image: None,
                 text: format!("[{alt}]"),
                 style: InlineStyle::default(),
                 link: None,
