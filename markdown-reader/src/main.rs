@@ -31,6 +31,7 @@ use cosmic_epub::page_view::PageViewMessage;
 use cosmic_epub::pagination::PageAnchor;
 use cosmic_epub::render::BookImage;
 use cosmic_epub::render::RenderMessage;
+use cosmic_markdown::DiagramTheme;
 use cosmic_markdown::reader::Reader;
 use cosmic_markdown::reader::ReaderMessage;
 use read_flow_widgets::NavTree;
@@ -49,6 +50,7 @@ enum Message {
         Result<(Vec<epub::ContentBlock>, bool, String, Option<MigrationData>), String>,
     ),
     ImagesLoaded(u64, Result<Vec<epub::ContentBlock>, String>),
+    SystemThemeChanged,
     Reader(ReaderMessage),
     ScrollInput,
     SetPaginated(bool),
@@ -113,6 +115,17 @@ struct App {
     load_generation: u64,
     scroll_epoch: u64,
     position_can_save: bool,
+    /// Scheme the current blocks' Mermaid diagrams were drawn in.
+    diagrams: DiagramTheme,
+}
+
+/// Mermaid diagrams follow the active COSMIC light or dark theme.
+fn current_diagrams() -> DiagramTheme {
+    if cosmic::theme::is_dark() {
+        DiagramTheme::Dark
+    } else {
+        DiagramTheme::Light
+    }
 }
 
 fn collapsed_branches(depths: impl Iterator<Item = usize>) -> HashSet<usize> {
@@ -175,8 +188,9 @@ fn parse_document(
     path: &Path,
     source: &str,
     fetch_remote: bool,
+    diagrams: DiagramTheme,
 ) -> Result<(Vec<epub::ContentBlock>, bool), String> {
-    parse_document_inner(path, source, fetch_remote, false)
+    parse_document_inner(path, source, fetch_remote, false, diagrams)
         .map(|(blocks, remote, _)| (blocks, remote))
 }
 
@@ -185,6 +199,7 @@ fn parse_document_inner(
     source: &str,
     fetch_remote: bool,
     migrate: bool,
+    diagrams: DiagramTheme,
 ) -> Result<(Vec<epub::ContentBlock>, bool, Option<MigrationData>), String> {
     let base = url::Url::from_file_path(path.canonicalize().map_err(|e| e.to_string())?)
         .map_err(|_| "invalid document path".to_string())?;
@@ -242,11 +257,13 @@ fn parse_document_inner(
     };
     let (blocks, migration) = if migrate {
         let (legacy, old_images, current, new_images) =
-            cosmic_markdown::parse_with_legacy(source, &mut resolve).map_err(|e| e.to_string())?;
+            cosmic_markdown::parse_with_legacy(source, diagrams, &mut resolve)
+                .map_err(|e| e.to_string())?;
         (current, Some((legacy, old_images, new_images)))
     } else {
         (
-            cosmic_markdown::parse(source, &mut resolve).map_err(|e| e.to_string())?,
+            cosmic_markdown::parse_themed(source, diagrams, &mut resolve)
+                .map_err(|e| e.to_string())?,
             None,
         )
     };
@@ -255,13 +272,15 @@ fn parse_document_inner(
 
 fn load_initial(
     path: &Path,
+    diagrams: DiagramTheme,
 ) -> Result<(Vec<epub::ContentBlock>, bool, String, Option<MigrationData>), String> {
     let source = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let migrate = Config::new_state(App::APP_ID, 1)
         .ok()
         .and_then(|config| read_position(&config, path))
         .is_some_and(|(_, legacy)| legacy);
-    let (blocks, has_remote, migration) = parse_document_inner(path, &source, false, migrate)?;
+    let (blocks, has_remote, migration) =
+        parse_document_inner(path, &source, false, migrate, diagrams)?;
     Ok((blocks, has_remote, source, migration))
 }
 
@@ -332,14 +351,17 @@ impl App {
     fn open(&mut self, path: PathBuf, fragment: Option<String>) -> Task<Action<Message>> {
         self.load_generation = self.load_generation.wrapping_add(1);
         let generation = self.load_generation;
+        self.diagrams = current_diagrams();
+        let diagrams = self.diagrams;
         Task::perform(
             async move {
                 let path = path.canonicalize().unwrap_or(path);
                 let load_path = path.clone();
-                let result = tokio::task::spawn_blocking(move || load_initial(&load_path))
-                    .await
-                    .map_err(|e| e.to_string())
-                    .and_then(|r| r);
+                let result =
+                    tokio::task::spawn_blocking(move || load_initial(&load_path, diagrams))
+                        .await
+                        .map_err(|e| e.to_string())
+                        .and_then(|r| r);
                 (generation, path, fragment, result)
             },
             |(generation, path, fragment, result)| {
@@ -360,6 +382,16 @@ impl Application for App {
     fn core_mut(&mut self) -> &mut Core {
         &mut self.core
     }
+    fn system_theme_mode_update(
+        &mut self,
+        _keys: &[&'static str],
+        _mode: &cosmic::cosmic_theme::ThemeMode,
+    ) -> Task<Action<Message>> {
+        // libcosmic switches the active theme after this hook returns, so
+        // check the theme in the next update rather than here.
+        Task::done(Action::App(Message::SystemThemeChanged))
+    }
+
     fn subscription(&self) -> Subscription<Message> {
         let paginated = self.reader.as_ref().is_some_and(|reader| !reader.scrolling);
         if !paginated {
@@ -447,6 +479,7 @@ impl Application for App {
             load_generation: 0,
             scroll_epoch: 0,
             position_can_save: true,
+            diagrams: current_diagrams(),
             context_page: ContextPage::About,
             about: About::default()
                 .name(fl!("app-title"))
@@ -732,10 +765,12 @@ impl Application for App {
                 self.path = Some(path.clone());
                 self.error = None;
                 let images = if has_remote {
+                    let diagrams = self.diagrams;
                     Task::perform(
                         async move {
                             tokio::task::spawn_blocking(move || {
-                                parse_document(&path, &source, true).map(|(blocks, _)| blocks)
+                                parse_document(&path, &source, true, diagrams)
+                                    .map(|(blocks, _)| blocks)
                             })
                             .await
                             .map_err(|error| error.to_string())
@@ -790,6 +825,17 @@ impl Application for App {
             }
             Message::ImagesLoaded(_, Err(error)) => {
                 tracing::warn!("could not load remote images: {error}")
+            }
+            Message::SystemThemeChanged => {
+                // Diagrams are baked into the blocks, so reload under the new
+                // scheme. `Loaded` saves the current position and restores it.
+                if let Some(path) = self
+                    .path
+                    .clone()
+                    .filter(|_| current_diagrams() != self.diagrams)
+                {
+                    return self.open(path, None);
+                }
             }
             Message::SetPaginated(paginated) => {
                 if let Some(r) = &mut self.reader {
@@ -1164,7 +1210,7 @@ mod tests {
         .unwrap();
         let document = dir.path().join("docs/test.md");
         std::fs::write(&document, "![picture](../image.svg)").unwrap();
-        let (blocks, _, _, _) = load_initial(&document).unwrap();
+        let (blocks, _, _, _) = load_initial(&document, DiagramTheme::Light).unwrap();
         assert!(blocks.iter().any(
             |b| matches!(b, epub::ContentBlock::Svg { content, .. } if content.contains("<svg"))
         ));
@@ -1237,7 +1283,7 @@ mod tests {
         let document = dir.path().join("test.md");
         std::fs::write(&document, format!("![remote](http://{address}/image?id=1)")).unwrap();
         let source = std::fs::read_to_string(&document).unwrap();
-        let (blocks, _) = parse_document(&document, &source, true).unwrap();
+        let (blocks, _) = parse_document(&document, &source, true, DiagramTheme::Light).unwrap();
         server.join().unwrap();
         assert!(blocks.iter().any(
             |b| matches!(b, epub::ContentBlock::Svg { content, .. } if content.contains("<svg"))
@@ -1258,7 +1304,7 @@ mod tests {
             ),
         )
         .unwrap();
-        let (blocks, remote, _, _) = load_initial(&document).unwrap();
+        let (blocks, remote, _, _) = load_initial(&document, DiagramTheme::Light).unwrap();
         assert!(remote);
         assert!(blocks.iter().any(|b| matches!(b, epub::ContentBlock::Paragraph { text, .. } if text.contains("Readable text"))));
         assert_eq!(

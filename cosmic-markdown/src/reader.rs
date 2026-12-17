@@ -522,6 +522,19 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn mermaid_diagram_dark_golden() {
+        cosmic_golden::init();
+        let blocks = crate::parse_themed(
+            "```mermaid\nflowchart LR\nA[Start] --> B[End]\n```",
+            crate::DiagramTheme::Dark,
+            &mut |_| None,
+        )
+        .unwrap();
+        let reader = Reader::new(blocks);
+        cosmic_golden::assert_snapshot!("markdown_mermaid_dark", reader.view(), 700, 300);
+    }
+
+    #[tokio::test]
     async fn inline_image_layout_goldens() {
         cosmic_golden::init();
         let source = "Before ![check](inline-image.svg) after **bold** and [a link](https://example.com).\n\n[![linked](inline-image.svg)](https://example.com) follows its link.";

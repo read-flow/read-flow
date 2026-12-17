@@ -5,23 +5,44 @@ pub mod reader;
 
 use epub::ContentBlock;
 
+/// Color scheme for rendered Mermaid diagrams. Diagrams are baked into the
+/// parsed blocks, so the host picks the scheme matching the active theme and
+/// parses again when that theme changes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DiagramTheme {
+    #[default]
+    Light,
+    Dark,
+}
+
 /// Parse CommonMark and GitHub-flavored Markdown into the EPUB renderer's blocks.
 /// The host resolves image paths and supplies their bytes and media type.
+/// Mermaid diagrams use the light scheme; see [`parse_themed`].
 pub fn parse(
     source: &str,
+    resolve_image: &mut impl FnMut(&str) -> Option<(Vec<u8>, String)>,
+) -> Result<Vec<ContentBlock>, markdown::message::Message> {
+    parse_themed(source, DiagramTheme::Light, resolve_image)
+}
+
+/// Like [`parse`], with Mermaid diagrams drawn in the given color scheme.
+pub fn parse_themed(
+    source: &str,
+    diagrams: DiagramTheme,
     resolve_image: &mut impl FnMut(&str) -> Option<(Vec<u8>, String)>,
 ) -> Result<Vec<ContentBlock>, markdown::message::Message> {
     let mut options = markdown::Options::gfm();
     options.compile.allow_dangerous_html = true;
     let html = markdown::to_html_with_options(source, &options)?;
     let mut blocks = epub::content::parse_html_with_image_resolver(html.as_bytes(), resolve_image);
-    render_mermaid(&mut blocks);
+    render_mermaid(&mut blocks, diagrams);
     Ok(blocks)
 }
 
 /// Parse both representations from one HTML compilation for position migration.
 pub fn parse_with_legacy(
     source: &str,
+    diagrams: DiagramTheme,
     resolve_image: &mut impl FnMut(&str) -> Option<(Vec<u8>, String)>,
 ) -> Result<
     (
@@ -48,8 +69,8 @@ pub fn parse_with_legacy(
     );
     let (mut current, current_images) =
         epub::content::parse_markdown_html_with_origins(html.as_bytes(), &mut cached_resolver);
-    render_mermaid(&mut legacy);
-    render_mermaid(&mut current);
+    render_mermaid(&mut legacy, diagrams);
+    render_mermaid(&mut current, diagrams);
     Ok((legacy, legacy_images, current, current_images))
 }
 
@@ -62,12 +83,12 @@ pub fn parse_legacy(
     options.compile.allow_dangerous_html = true;
     let html = markdown::to_html_with_options(source, &options)?;
     let mut blocks = epub::content::parse_legacy_markdown_html(html.as_bytes(), resolve_image);
-    render_mermaid(&mut blocks);
+    render_mermaid(&mut blocks, DiagramTheme::Light);
     Ok(blocks)
 }
 
 /// @feature: reading.markdown_mermaid
-fn render_mermaid(blocks: &mut [ContentBlock]) {
+fn render_mermaid(blocks: &mut [ContentBlock], diagrams: DiagramTheme) {
     for block in blocks {
         match block {
             ContentBlock::Preformatted {
@@ -75,7 +96,15 @@ fn render_mermaid(blocks: &mut [ContentBlock]) {
                 language: Some(language),
                 ..
             } if language.eq_ignore_ascii_case("mermaid") => {
-                if let Ok(content) = mermaid_rs_renderer::render(text) {
+                let theme = match diagrams {
+                    DiagramTheme::Light => mermaid_rs_renderer::Theme::modern(),
+                    DiagramTheme::Dark => mermaid_rs_renderer::Theme::dark(),
+                };
+                let options = mermaid_rs_renderer::RenderOptions {
+                    theme,
+                    ..mermaid_rs_renderer::RenderOptions::default()
+                };
+                if let Ok(content) = mermaid_rs_renderer::render_with_options(text, options) {
                     *block = ContentBlock::Svg {
                         alt: "Mermaid diagram".into(),
                         aspect_ratio: epub::content::parse_viewbox_aspect_ratio(&content),
@@ -84,9 +113,9 @@ fn render_mermaid(blocks: &mut [ContentBlock]) {
                     };
                 }
             }
-            ContentBlock::BlockQuote { children } => render_mermaid(children),
+            ContentBlock::BlockQuote { children } => render_mermaid(children, diagrams),
             ContentBlock::Figure { blocks, .. } | ContentBlock::Footnote { blocks, .. } => {
-                render_mermaid(blocks)
+                render_mermaid(blocks, diagrams)
             }
             _ => {}
         }
@@ -272,6 +301,22 @@ mod tests {
         assert!(
             matches!(&blocks[1], ContentBlock::Preformatted { text, .. } if text.contains("let x"))
         );
+    }
+
+    #[test]
+    fn dark_diagrams_use_the_dark_background() {
+        let source = "```mermaid\nflowchart LR\n  A --> B\n```";
+        let light = super::parse_themed(source, super::DiagramTheme::Light, &mut |_| None).unwrap();
+        let dark = super::parse_themed(source, super::DiagramTheme::Dark, &mut |_| None).unwrap();
+        let svg = |blocks: &[ContentBlock]| match &blocks[0] {
+            ContentBlock::Svg { content, .. } => content.clone(),
+            _ => panic!("expected a rendered diagram"),
+        };
+        let light_bg = mermaid_rs_renderer::Theme::modern().background;
+        let dark_bg = mermaid_rs_renderer::Theme::dark().background;
+        assert!(svg(&light).contains(&format!("fill=\"{light_bg}\"")));
+        assert!(svg(&dark).contains(&format!("fill=\"{dark_bg}\"")));
+        assert!(!svg(&dark).contains(&format!("fill=\"{light_bg}\"")));
     }
 
     #[test]
