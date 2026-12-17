@@ -524,9 +524,11 @@ mod tests {
     #[tokio::test]
     async fn mermaid_diagram_dark_golden() {
         cosmic_golden::init();
-        let blocks = crate::parse_themed(
+        let palette =
+            crate::diagram::DiagramPalette::from_cosmic(cosmic::theme::system_dark().cosmic());
+        let blocks = crate::parse_with_palette(
             "```mermaid\nflowchart LR\nA[Start] --> B[End]\n```",
-            crate::DiagramTheme::Dark,
+            palette,
             &mut |_| None,
         )
         .unwrap();

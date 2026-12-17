@@ -31,7 +31,7 @@ use cosmic_epub::page_view::PageViewMessage;
 use cosmic_epub::pagination::PageAnchor;
 use cosmic_epub::render::BookImage;
 use cosmic_epub::render::RenderMessage;
-use cosmic_markdown::DiagramTheme;
+use cosmic_markdown::diagram::DiagramPalette;
 use cosmic_markdown::reader::Reader;
 use cosmic_markdown::reader::ReaderMessage;
 use read_flow_widgets::NavTree;
@@ -115,17 +115,13 @@ struct App {
     load_generation: u64,
     scroll_epoch: u64,
     position_can_save: bool,
-    /// Scheme the current blocks' Mermaid diagrams were drawn in.
-    diagrams: DiagramTheme,
+    /// Palette the current blocks' Mermaid diagrams were drawn in.
+    diagrams: DiagramPalette,
 }
 
-/// Mermaid diagrams follow the active COSMIC light or dark theme.
-fn current_diagrams() -> DiagramTheme {
-    if cosmic::theme::is_dark() {
-        DiagramTheme::Dark
-    } else {
-        DiagramTheme::Light
-    }
+/// Mermaid diagrams are drawn in the active COSMIC theme's colors.
+fn current_diagrams() -> DiagramPalette {
+    DiagramPalette::from_cosmic(cosmic::theme::active().cosmic())
 }
 
 fn collapsed_branches(depths: impl Iterator<Item = usize>) -> HashSet<usize> {
@@ -188,7 +184,7 @@ fn parse_document(
     path: &Path,
     source: &str,
     fetch_remote: bool,
-    diagrams: DiagramTheme,
+    diagrams: DiagramPalette,
 ) -> Result<(Vec<epub::ContentBlock>, bool), String> {
     parse_document_inner(path, source, fetch_remote, false, diagrams)
         .map(|(blocks, remote, _)| (blocks, remote))
@@ -199,7 +195,7 @@ fn parse_document_inner(
     source: &str,
     fetch_remote: bool,
     migrate: bool,
-    diagrams: DiagramTheme,
+    diagrams: DiagramPalette,
 ) -> Result<(Vec<epub::ContentBlock>, bool, Option<MigrationData>), String> {
     let base = url::Url::from_file_path(path.canonicalize().map_err(|e| e.to_string())?)
         .map_err(|_| "invalid document path".to_string())?;
@@ -262,7 +258,7 @@ fn parse_document_inner(
         (current, Some((legacy, old_images, new_images)))
     } else {
         (
-            cosmic_markdown::parse_themed(source, diagrams, &mut resolve)
+            cosmic_markdown::parse_with_palette(source, diagrams, &mut resolve)
                 .map_err(|e| e.to_string())?,
             None,
         )
@@ -272,7 +268,7 @@ fn parse_document_inner(
 
 fn load_initial(
     path: &Path,
-    diagrams: DiagramTheme,
+    diagrams: DiagramPalette,
 ) -> Result<(Vec<epub::ContentBlock>, bool, String, Option<MigrationData>), String> {
     let source = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let migrate = Config::new_state(App::APP_ID, 1)
@@ -389,6 +385,15 @@ impl Application for App {
     ) -> Task<Action<Message>> {
         // libcosmic switches the active theme after this hook returns, so
         // check the theme in the next update rather than here.
+        Task::done(Action::App(Message::SystemThemeChanged))
+    }
+
+    fn system_theme_update(
+        &mut self,
+        _keys: &[&'static str],
+        _theme: &cosmic::cosmic_theme::Theme,
+    ) -> Task<Action<Message>> {
+        // Also fires for accent changes; see `system_theme_mode_update`.
         Task::done(Action::App(Message::SystemThemeChanged))
     }
 
@@ -1210,7 +1215,7 @@ mod tests {
         .unwrap();
         let document = dir.path().join("docs/test.md");
         std::fs::write(&document, "![picture](../image.svg)").unwrap();
-        let (blocks, _, _, _) = load_initial(&document, DiagramTheme::Light).unwrap();
+        let (blocks, _, _, _) = load_initial(&document, DiagramPalette::default()).unwrap();
         assert!(blocks.iter().any(
             |b| matches!(b, epub::ContentBlock::Svg { content, .. } if content.contains("<svg"))
         ));
@@ -1283,7 +1288,8 @@ mod tests {
         let document = dir.path().join("test.md");
         std::fs::write(&document, format!("![remote](http://{address}/image?id=1)")).unwrap();
         let source = std::fs::read_to_string(&document).unwrap();
-        let (blocks, _) = parse_document(&document, &source, true, DiagramTheme::Light).unwrap();
+        let (blocks, _) =
+            parse_document(&document, &source, true, DiagramPalette::default()).unwrap();
         server.join().unwrap();
         assert!(blocks.iter().any(
             |b| matches!(b, epub::ContentBlock::Svg { content, .. } if content.contains("<svg"))
@@ -1304,7 +1310,7 @@ mod tests {
             ),
         )
         .unwrap();
-        let (blocks, remote, _, _) = load_initial(&document, DiagramTheme::Light).unwrap();
+        let (blocks, remote, _, _) = load_initial(&document, DiagramPalette::default()).unwrap();
         assert!(remote);
         assert!(blocks.iter().any(|b| matches!(b, epub::ContentBlock::Paragraph { text, .. } if text.contains("Readable text"))));
         assert_eq!(
