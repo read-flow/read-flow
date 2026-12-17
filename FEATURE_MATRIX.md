@@ -37,6 +37,7 @@ Legend: ✅ implemented · 🟡 planned (acknowledged gap) · ❌ missing · ⚠
 | `reading.standalone_markdown` | ✅ |  |  | Open local Markdown documents in the standalone COSMIC reader |
 | `reading.markdown_mermaid` | ✅ |  |  | Render Mermaid diagrams in Markdown documents |
 | `reading.markdown_inline_images` | ✅ |  |  | Render images inline with Markdown text |
+| `reading.epub_inline_images` | ✅ |  |  | Render images inline with EPUB text |
 | `reading.pdf_viewer` | ✅ | ✅ |  | Read PDF documents |
 | `reading.image_viewer` | ✅ |  |  | View raster/SVG images |
 | `remotes.manage` | ✅ | ✅ |  | Add/edit/delete/reorder remote servers |
@@ -57,4 +58,4 @@ Legend: ✅ implemented · 🟡 planned (acknowledged gap) · ❌ missing · ⚠
 | `app.epub_viewer_choice` | ✅ |  |  | Open the current EPUB in the MuPDF viewer or an external application, from the viewer's context pane |
 | `app.theme_overrides` | ✅ |  |  | Per-app theme overrides (dark/light, accent, density, roundness, frosted glass, interface font, monospace font) without changing global COSMIC settings |
 
-_50 features tracked._
+_51 features tracked._

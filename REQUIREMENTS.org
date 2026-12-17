@@ -480,6 +480,9 @@ Open local EPUB files from COSMIC Files or a file picker, with a window
 per book. Restore the reading position, show the table of contents,
 adjust text size, and select one page, two pages, or automatic layout.
 The reader uses the shared =cosmic-epub= rendering and pagination crate.
+Images inside EPUB paragraphs are drawn inline with the text, in this reader
+and in read-flow; images taller than a few lines are drawn as blocks between
+the text before and after them.
 
 *** DONE Standalone COSMIC Markdown reader
 Open local Markdown files in a standalone COSMIC reader, with heading navigation,

@@ -235,6 +235,23 @@ fn handle_start_tag_inner(
     state.push_element(entry);
 }
 
+/// Whether an image opening in `parent` is a block of its own: `parent` is a
+/// block container, such as `body`, `div` or `blockquote`, with no text
+/// waiting for the image to join. A container adds the text it holds after
+/// the blocks it holds, so an inline image there would move below the blocks
+/// that follow it.
+fn starts_block_image(parent: Option<&StackEntry>) -> bool {
+    parent.is_some_and(|entry| {
+        (matches!(classify(&entry.tag), TagClass::AnchorContainer)
+            || matches!(
+                entry.tag.as_str(),
+                "root" | "body" | "html" | "blockquote" | "figure" | "aside"
+            ))
+            && entry.text.trim().is_empty()
+            && entry.spans.is_empty()
+    })
+}
+
 fn handle_img(state: &mut SinkState, attrs: &[html5ever::Attribute]) {
     let src = find_attr(attrs, "src");
     let alt = find_attr(attrs, "alt").unwrap_or_default();
@@ -246,7 +263,7 @@ fn handle_img(state: &mut SinkState, attrs: &[html5ever::Attribute]) {
             .map_or_else(|| src.clone(), |href| resolve_href(base_dir(href), &src));
         let media_type = guess_media_type(&resolved);
 
-        if state.base_href.is_none() && !state.legacy_markdown_images {
+        if !state.legacy_markdown_images && !starts_block_image(state.stack.last()) {
             let id = state.image_counter;
             state.image_counter += 1;
             if let Some(entry) = state.stack.last_mut() {

@@ -15,6 +15,8 @@ workspace crates may carry their own versions; see [RELEASING.md](RELEASING.md).
 - Add a standalone COSMIC Markdown reader with scrolling and paginated layouts.
 - Render Mermaid code blocks as diagrams in the Markdown reader.
 - Render images inline with Markdown text, including linked images.
+- Render images inline with EPUB text in read-flow and the standalone EPUB reader;
+  images taller than a few lines are drawn as blocks between the text.
 
 ### Changed
 
@@ -25,6 +27,8 @@ workspace crates may carry their own versions; see [RELEASING.md](RELEASING.md).
 
 ### Fixed
 
+- Keep EPUB images inside a paragraph in their place in the text instead of
+  moving them below it, and stop dropping linked images inside paragraphs.
 - Preserve EPUB reading positions across split nested lists.
 - Keep Markdown reading positions when switching layouts, avoid repeating the last spread, and correct fragment labels, duplicate heading slugs, and navigation to deeply nested headings.
 - Keep Markdown image order and linked-image activation, and open documents without waiting for remote images.

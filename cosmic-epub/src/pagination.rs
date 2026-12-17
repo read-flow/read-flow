@@ -533,6 +533,45 @@ pub fn normalize_cut(block: &ContentBlock, cut: BlockCut) -> BlockCut {
     }
 }
 
+/// `cut` in `block`, given as positions saved before inline images counted
+/// it, as a cut in `block` now. Those positions counted the characters of a
+/// paragraph or list item without its images, and without the space after an
+/// image that followed a space. Cuts in other blocks are kept.
+pub fn legacy_image_cut(block: &ContentBlock, cut: BlockCut) -> BlockCut {
+    let text = match block {
+        ContentBlock::Paragraph { text, .. } => Some(text.as_str()),
+        ContentBlock::UnorderedList { items } | ContentBlock::OrderedList { items, .. } => {
+            items.get(cut.child).map(|item| item.text.as_str())
+        }
+        _ => None,
+    };
+    let Some(text) = text else {
+        return cut;
+    };
+    BlockCut {
+        child: cut.child,
+        char_offset: legacy_text_offsets(text)
+            .nth(cut.char_offset)
+            .unwrap_or_else(|| text.chars().count()),
+    }
+}
+
+/// Offsets in `text` of the characters text without inline images had.
+fn legacy_text_offsets(text: &str) -> impl Iterator<Item = usize> + '_ {
+    const IMAGE: char = '\u{fffc}';
+    let chars: Vec<char> = text.chars().collect();
+    (0..chars.len()).filter(move |&index| {
+        let before_image_run = chars[..index]
+            .iter()
+            .rev()
+            .skip_while(|&&c| c == IMAGE)
+            .next();
+        let after_image = index > 0 && chars[index - 1] == IMAGE;
+        chars[index] != IMAGE
+            && !(after_image && chars[index] == ' ' && before_image_run.is_none_or(|&c| c == ' '))
+    })
+}
+
 // Old saved positions use a child index for nested containers. Reserve the
 // high bit for the recursive encoding so those positions remain readable.
 const NESTED_CUT_FLAG: usize = 1usize << (usize::BITS - 1);
@@ -1372,6 +1411,68 @@ fn first_part_fits(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Blocks of `html` parsed as an EPUB chapter whose images are 16 pixel SVGs.
+    fn epub_blocks(html: &str) -> Vec<ContentBlock> {
+        epub::content::parse_xhtml(
+            format!("<html><body>{html}</body></html>").as_bytes(),
+            "chapter.xhtml",
+            &epub::StyleSheet::empty(),
+            &mut |_| {
+                Some((
+                    b"<svg width='16' height='16'/>".to_vec(),
+                    "image/svg+xml".into(),
+                ))
+            },
+        )
+    }
+
+    #[rstest::rstest]
+    #[case::start(0, 0)]
+    #[case::before_the_image(2, 4)]
+    #[case::after_the_image(4, 6)]
+    #[case::end(8, 10)]
+    fn legacy_image_cut_skips_the_inline_images_old_offsets_did_not_count(
+        #[case] legacy: usize,
+        #[case] current: usize,
+    ) {
+        // Before inline images this paragraph read "A B more".
+        let blocks = epub_blocks("<p>A <img src='i.svg' alt='i'/> B more</p>");
+        let cut = |char_offset| BlockCut {
+            child: 0,
+            char_offset,
+        };
+        assert_eq!(legacy_image_cut(&blocks[0], cut(legacy)), cut(current));
+    }
+
+    #[test]
+    fn legacy_image_cut_maps_offsets_within_list_items() {
+        // Before inline images the second item read "x y".
+        let blocks = epub_blocks(
+            "<ul><li>one</li><li>x <img src='i.svg' alt='i'/><img src='i.svg' alt='j'/> y</li></ul>",
+        );
+        let legacy = BlockCut {
+            child: 1,
+            char_offset: 2,
+        };
+        assert_eq!(
+            legacy_image_cut(&blocks[0], legacy),
+            BlockCut {
+                child: 1,
+                char_offset: 5
+            }
+        );
+    }
+
+    #[test]
+    fn legacy_image_cut_keeps_offsets_of_text_without_images() {
+        let blocks = epub_blocks("<p>Plain text</p>");
+        let cut = BlockCut {
+            child: 0,
+            char_offset: 6,
+        };
+        assert_eq!(legacy_image_cut(&blocks[0], cut), cut);
+    }
 
     #[test]
     fn list_marker_and_full_width_image_make_pagination_progress() {

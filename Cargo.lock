@@ -1384,6 +1384,7 @@ dependencies = [
  "iced_accessibility",
  "image",
  "libcosmic",
+ "rstest",
  "tracing",
 ]
 

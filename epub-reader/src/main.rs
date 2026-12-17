@@ -134,6 +134,7 @@ impl App {
 }
 
 /// @feature: reading.standalone_epub
+/// @feature: reading.epub_inline_images
 impl Application for App {
     type Executor = cosmic::executor::Default;
     type Flags = Option<PathBuf>;
@@ -558,14 +559,44 @@ fn load_position(path: &Path) -> Option<Position> {
     read_position(&Config::new_state(App::APP_ID, 1).ok()?, path)
 }
 
+/// A saved position: chapter, CFI, block, cut child and offset, and the
+/// [`POSITION_LAYOUT`] its offset counts characters in.
+type PositionRecord = (String, String, usize, usize, usize, u32);
+
+/// A position saved before inline images, which has no layout.
+type LegacyPositionRecord = (String, String, usize, usize, usize);
+
+/// Layout of the positions this reader saves: offsets count inline images.
+const POSITION_LAYOUT: u32 = 1;
+
 fn read_position(config: &Config, path: &Path) -> Option<Position> {
-    let (chapter_href, cfi, block, child, char_offset): (String, String, usize, usize, usize) =
-        config.get(&position_key(path)).ok()?;
+    let key = position_key(path);
+    let (chapter_href, cfi, block, child, char_offset, legacy_image_offsets) = config
+        .get::<PositionRecord>(&key)
+        .map(|(chapter_href, cfi, block, child, char_offset, layout)| {
+            (
+                chapter_href,
+                cfi,
+                block,
+                child,
+                char_offset,
+                layout < POSITION_LAYOUT,
+            )
+        })
+        .or_else(|_| {
+            config.get::<LegacyPositionRecord>(&key).map(
+                |(chapter_href, cfi, block, child, char_offset)| {
+                    (chapter_href, cfi, block, child, char_offset, true)
+                },
+            )
+        })
+        .ok()?;
     Some(Position {
         chapter_href,
         cfi,
         block,
         cut: BlockCut { child, char_offset },
+        legacy_image_offsets,
     })
 }
 
@@ -578,16 +609,15 @@ fn write_position(
     path: &Path,
     position: Position,
 ) -> Result<(), cosmic::cosmic_config::Error> {
-    config.set(
-        &position_key(path),
-        (
-            position.chapter_href,
-            position.cfi,
-            position.block,
-            position.cut.child,
-            position.cut.char_offset,
-        ),
-    )
+    let record: PositionRecord = (
+        position.chapter_href,
+        position.cfi,
+        position.block,
+        position.cut.child,
+        position.cut.char_offset,
+        POSITION_LAYOUT,
+    );
+    config.set(&position_key(path), record)
 }
 
 fn collapsed_branches(depths: impl Iterator<Item = usize> + Clone) -> HashSet<usize> {
@@ -640,6 +670,40 @@ mod tests {
         assert_eq!(
             collapsed_branches(depths.into_iter()),
             HashSet::from([0, 1, 4])
+        );
+    }
+
+    #[test]
+    fn positions_saved_before_inline_images_are_read_as_legacy() {
+        let state = tempfile::tempdir().expect("temporary reading state");
+        let config = Config::with_custom_path(App::APP_ID, 1, state.path().into())
+            .expect("isolated test configuration");
+        let path = Path::new("legacy.epub");
+        config
+            .set(
+                &position_key(path),
+                (
+                    "OEBPS/chapter1.xhtml".to_string(),
+                    "epubcfi(/6/2!/4/2:0)".to_string(),
+                    0usize,
+                    0usize,
+                    7usize,
+                ),
+            )
+            .expect("save legacy position");
+
+        assert_eq!(
+            read_position(&config, path),
+            Some(Position {
+                chapter_href: "OEBPS/chapter1.xhtml".into(),
+                cfi: "epubcfi(/6/2!/4/2:0)".into(),
+                block: 0,
+                cut: BlockCut {
+                    child: 0,
+                    char_offset: 7
+                },
+                legacy_image_offsets: true,
+            })
         );
     }
 

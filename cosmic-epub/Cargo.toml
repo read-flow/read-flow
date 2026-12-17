@@ -13,3 +13,6 @@ image = { workspace = true, features = ["png", "jpeg", "gif", "webp"] }
 epub = { path = "../epub" }
 libcosmic = { workspace = true }
 tracing = { workspace = true }
+
+[dev-dependencies]
+rstest.workspace = true

@@ -38,6 +38,9 @@ pub struct Position {
     pub cfi: String,
     pub block: usize,
     pub cut: BlockCut,
+    /// Whether `cut` counts characters as positions saved before inline
+    /// images did: without the images (see [`crate::pagination::legacy_image_cut`]).
+    pub legacy_image_offsets: bool,
 }
 
 /// Loaded book data suitable for handing from a worker to the UI thread.
@@ -145,6 +148,10 @@ impl Reader {
                 cut: position.cut,
             };
             if let Some(block) = chapter.blocks().get(reader.anchor.block) {
+                if position.legacy_image_offsets {
+                    reader.anchor.cut =
+                        crate::pagination::legacy_image_cut(block, reader.anchor.cut);
+                }
                 reader.anchor.cut = crate::pagination::normalize_cut(block, reader.anchor.cut);
             }
         }
@@ -174,6 +181,7 @@ impl Reader {
                 .locator(self.chapter, self.anchor.block)
                 .to_cfi(None),
             cut: self.anchor.cut,
+            legacy_image_offsets: false,
         })
     }
 
@@ -379,6 +387,47 @@ mod tests {
             String::new(),
         );
         book
+    }
+
+    #[test]
+    fn legacy_positions_skip_inline_images_their_offsets_did_not_count() {
+        let path = fixture();
+        let mut book = LoadedBook::open(&path).expect("load book");
+        let chapter = &book.chapters[0];
+        let (blocks, paths) = epub::content::parse_xhtml_with_paths(
+            b"<html><body><p>A <img src='i.svg' alt='i'/> B more</p></body></html>",
+            &chapter.href,
+            &epub::StyleSheet::empty(),
+            &mut |_| {
+                Some((
+                    b"<svg width='16' height='16'/>".to_vec(),
+                    "image/svg+xml".into(),
+                ))
+            },
+        );
+        book.chapters[0] = EpubChapter::new(
+            chapter.label.clone(),
+            chapter.href.clone(),
+            blocks,
+            paths,
+            String::new(),
+        );
+        let chapter_href = book.chapters[0].href.clone();
+        let position = |legacy_image_offsets, char_offset| Position {
+            chapter_href: chapter_href.clone(),
+            cfi: "epubcfi(/6/2!/2/2:0)".into(),
+            block: 0,
+            cut: BlockCut {
+                child: 0,
+                char_offset,
+            },
+            legacy_image_offsets,
+        };
+
+        let reader = Reader::from_loaded(&path, book.clone(), Some(position(true, 4)));
+        assert_eq!(reader.position(), Some(position(false, 6)));
+        let reader = Reader::from_loaded(&path, book, Some(position(false, 4)));
+        assert_eq!(reader.position(), Some(position(false, 4)));
     }
 
     #[test]

@@ -67,13 +67,17 @@ impl EpubChapter {
     /// Find the flat block index in `chapter` whose stored node path best matches `target`.
     /// "Best match" means the stored path is the longest prefix of `target`, giving
     /// paragraph-level granularity for any CFI including text-node sub-offsets.
+    /// Of blocks sharing that path, such as the parts of a paragraph split
+    /// around a large image, the first wins.
     pub fn block_index_for_path(&self, target: &[u32]) -> usize {
         if target.is_empty() {
             return 0;
         }
+        // `max_by_key` keeps the last maximum, so walk backwards.
         self.block_paths
             .iter()
             .enumerate()
+            .rev()
             .filter(|(_, p)| !p.is_empty() && target.starts_with(p.as_slice()))
             .max_by_key(|(_, p)| p.len())
             .map(|(i, _)| i)
@@ -476,6 +480,34 @@ mod tests {
         for index in 0..chapter.blocks().len() {
             let locator = chapter.locator(0, index);
             assert_eq!(chapter.block_index_for_path(&locator.node_path), index);
+        }
+    }
+
+    #[test]
+    fn locator_of_a_paragraph_split_around_a_large_image_resolves_to_its_first_part() {
+        let html = b"<html><body><p>Intro</p><p>Before <img src='big.svg' alt='big'/> after</p></body></html>";
+        let (blocks, paths) = epub::content::parse_xhtml_with_paths(
+            html,
+            "chapter.xhtml",
+            &epub::StyleSheet::empty(),
+            &mut |_| {
+                Some((
+                    b"<svg width='400' height='300'/>".to_vec(),
+                    "image/svg+xml".into(),
+                ))
+            },
+        );
+        let chapter = EpubChapter::new(
+            "Chapter".into(),
+            "chapter.xhtml".into(),
+            blocks,
+            paths,
+            String::new(),
+        );
+        assert_eq!(chapter.blocks().len(), 4);
+        for index in 1..4 {
+            let locator = chapter.locator(0, index);
+            assert_eq!(chapter.block_index_for_path(&locator.node_path), 1);
         }
     }
 

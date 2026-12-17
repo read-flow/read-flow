@@ -12,6 +12,7 @@ pub use block::TableCell;
 pub use block::TextAlign;
 pub use block::TextOrigin;
 pub use block::TextSpan;
+pub use parser::LARGE_INLINE_IMAGE_HEIGHT;
 pub use parser::parse_html_with_image_resolver;
 pub use parser::parse_legacy_markdown_html;
 pub use parser::parse_legacy_markdown_html_with_image_origins;

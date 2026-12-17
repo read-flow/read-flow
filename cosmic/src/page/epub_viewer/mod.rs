@@ -423,6 +423,7 @@ impl From<RenderMessage> for EpubViewerMessage {
 // --- EpubViewer page ---
 
 /// @feature: reading.epub_viewer
+/// @feature: reading.epub_inline_images
 pub struct EpubViewer {
     fingerprint: Fingerprint,
     document: Document,
