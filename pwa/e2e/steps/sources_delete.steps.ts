@@ -25,9 +25,9 @@ When('I delete the document', async function (this: BddWorld) {
 	await goToDocumentDetail(this);
 	// Open the formats management panel.
 	await this.page.getByRole('button', { name: 'Manage', exact: true }).click();
-	// Click the trash icon in the seeded format's row (aria-label="Delete this format").
+	// Click the trash icon in the seeded format's row (aria-label="Delete this copy").
 	const row = seededFormatRow(this);
-	await row.getByRole('button', { name: 'Delete this format' }).click();
+	await row.getByRole('button', { name: 'Delete this copy' }).click();
 	// Confirm deletion in the inline confirmation.
 	await row.getByRole('button', { name: 'Delete', exact: true }).click();
 	// Wait for the deletion to complete — the format's row disappears.
