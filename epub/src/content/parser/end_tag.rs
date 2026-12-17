@@ -331,16 +331,15 @@ pub(super) fn handle_end_tag(state: &mut SinkState, tag_name: &str, entry: Stack
             }
         }
         "blockquote" => {
+            // Text before a child block was already flushed in place; what
+            // remains follows the last child.
             let mut children = entry.children;
             if !text.is_empty() {
-                children.insert(
-                    0,
-                    ContentBlock::Paragraph {
-                        text,
-                        spans,
-                        style: BlockStyle::default(),
-                    },
-                );
+                children.push(ContentBlock::Paragraph {
+                    text,
+                    spans,
+                    style: BlockStyle::default(),
+                });
             }
             if !children.is_empty() {
                 Some(ContentBlock::BlockQuote { children })

@@ -2780,6 +2780,20 @@ mod tests {
         assert_eq!(paths[1], vec![1, 1]);
     }
 
+    /// The text of `blocks` in reading order: paragraphs as their text, images
+    /// as their alt text in brackets, block quotes as their children.
+    fn reading_order(blocks: &[ContentBlock]) -> Vec<String> {
+        blocks
+            .iter()
+            .flat_map(|block| match block {
+                ContentBlock::BlockQuote { children } => reading_order(children),
+                ContentBlock::Paragraph { text, .. } => vec![text.clone()],
+                ContentBlock::Svg { alt, .. } => vec![format!("[{alt}]")],
+                other => vec![format!("{other:?}")],
+            })
+            .collect()
+    }
+
     #[rstest::rstest]
     #[case::body("<p>one</p><img src='i.svg' alt='image'/><p>two</p>")]
     #[case::div("<div><p>one</p><img src='i.svg' alt='image'/><p>two</p></div>")]
@@ -2787,19 +2801,43 @@ mod tests {
         "<blockquote><p>one</p><img src='i.svg' alt='image'/><p>two</p></blockquote>"
     )]
     fn epub_image_between_blocks_keeps_its_reading_order(#[case] body: &str) {
-        fn flatten(blocks: &[ContentBlock]) -> Vec<String> {
-            blocks
-                .iter()
-                .flat_map(|block| match block {
-                    ContentBlock::BlockQuote { children } => flatten(children),
-                    ContentBlock::Paragraph { text, .. } => vec![text.clone()],
-                    ContentBlock::Svg { alt, .. } => vec![format!("[{alt}]")],
-                    other => vec![format!("{other:?}")],
-                })
-                .collect()
-        }
         let (blocks, _) = parse_epub_body(body, 16);
-        assert_eq!(flatten(&blocks), ["one", "[image]", "two"]);
+        assert_eq!(reading_order(&blocks), ["one", "[image]", "two"]);
+    }
+
+    #[rstest::rstest]
+    #[case::body("Before<p>para</p>After", &["Before", "para", "After"])]
+    #[case::div("<div>Before<p>para</p>After</div>", &["Before", "para", "After"])]
+    #[case::section("<section>Before<p>para</p>After</section>", &["Before", "para", "After"])]
+    #[case::blockquote(
+        "<blockquote>Before<p>para</p>After</blockquote>",
+        &["Before", "para", "After"]
+    )]
+    #[case::inline_markup_stays_in_the_text(
+        "<div>Before <em>styled</em> text<p>para</p></div>",
+        &["Before styled text", "para"]
+    )]
+    #[case::inline_image_stays_in_the_text(
+        "<div>Before <img src='i.svg' alt='image'/><p>para</p></div>",
+        &["Before \u{fffc}", "para"]
+    )]
+    #[case::between_nested_containers(
+        "<div>Before<div><p>inner</p></div>After</div>",
+        &["Before", "inner", "After"]
+    )]
+    fn text_loose_in_a_container_keeps_its_reading_order(
+        #[case] body: &str,
+        #[case] expected: &[&str],
+    ) {
+        let (blocks, _) = parse_epub_body(body, 16);
+        assert_eq!(reading_order(&blocks), expected);
+    }
+
+    #[test]
+    fn markdown_text_loose_in_html_keeps_its_reading_order() {
+        let blocks =
+            parse_html_with_image_resolver(b"<div>Before<p>para</p>After</div>", &mut |_| None);
+        assert_eq!(reading_order(&blocks), ["Before", "para", "After"]);
     }
 
     #[test]

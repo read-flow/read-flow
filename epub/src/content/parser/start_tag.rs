@@ -58,6 +58,15 @@ fn handle_start_tag_inner(
         return;
     }
 
+    // Text loose in a container before a block is a paragraph of its own,
+    // drawn before that block.
+    if starts_block(tag_name)
+        && let Some(parent) = state.stack.last_mut()
+        && is_block_container(parent)
+    {
+        parent.flush_text_block();
+    }
+
     if tag_name == "br" {
         state.count_element_child();
         if let Some(entry) = state.stack.last_mut() {
@@ -235,20 +244,49 @@ fn handle_start_tag_inner(
     state.push_element(entry);
 }
 
+/// Whether `entry` is a block container, such as `body`, `div` or
+/// `blockquote`: one whose children are blocks, with any text loose in it
+/// drawn as paragraphs between them.
+fn is_block_container(entry: &StackEntry) -> bool {
+    matches!(classify(&entry.tag), TagClass::AnchorContainer)
+        || matches!(
+            entry.tag.as_str(),
+            "root" | "body" | "html" | "blockquote" | "figure" | "aside"
+        )
+}
+
+/// Whether `tag` starts a block, so text before it in a block container ends
+/// a paragraph there.
+fn starts_block(tag: &str) -> bool {
+    matches!(classify(tag), TagClass::AnchorContainer)
+        || matches!(
+            tag,
+            "p" | "h1"
+                | "h2"
+                | "h3"
+                | "h4"
+                | "h5"
+                | "h6"
+                | "ul"
+                | "ol"
+                | "dl"
+                | "pre"
+                | "blockquote"
+                | "table"
+                | "figure"
+                | "aside"
+                | "hr"
+                | "svg"
+                | "address"
+                | "center"
+        )
+}
+
 /// Whether an image opening in `parent` is a block of its own: `parent` is a
-/// block container, such as `body`, `div` or `blockquote`, with no text
-/// waiting for the image to join. A container adds the text it holds after
-/// the blocks it holds, so an inline image there would move below the blocks
-/// that follow it.
+/// block container with no text waiting for the image to join.
 fn starts_block_image(parent: Option<&StackEntry>) -> bool {
     parent.is_some_and(|entry| {
-        (matches!(classify(&entry.tag), TagClass::AnchorContainer)
-            || matches!(
-                entry.tag.as_str(),
-                "root" | "body" | "html" | "blockquote" | "figure" | "aside"
-            ))
-            && entry.text.trim().is_empty()
-            && entry.spans.is_empty()
+        is_block_container(entry) && entry.text.trim().is_empty() && entry.spans.is_empty()
     })
 }
 

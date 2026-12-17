@@ -29,6 +29,8 @@ workspace crates may carry their own versions; see [RELEASING.md](RELEASING.md).
 
 - Keep EPUB images inside a paragraph in their place in the text instead of
   moving them below it, and stop dropping linked images inside paragraphs.
+- Keep EPUB text that sits directly in the body, a section or a block quote
+  in its place between the blocks around it, instead of moving it after them.
 - Preserve EPUB reading positions across split nested lists.
 - Keep Markdown reading positions when switching layouts, avoid repeating the last spread, and correct fragment labels, duplicate heading slugs, and navigation to deeply nested headings.
 - Keep Markdown image order and linked-image activation, and open documents without waiting for remote images.
