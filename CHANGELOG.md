@@ -12,6 +12,8 @@ workspace crates may carry their own versions; see [RELEASING.md](RELEASING.md).
 
 ### Added
 
+- The PWA can keep multiple documents open at once and switch between them from a tab strip in the left menu pane (desktop sidebar and mobile bottom nav), with the open set persisted across page reloads.
+
 ### Changed
 
 ### Fixed

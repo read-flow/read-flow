@@ -1,9 +1,8 @@
 <script lang="ts">
-	// Reader routes use a full-screen layout with no sidebar or bottom nav.
-	// The individual reader pages manage their own chrome (back button, toolbar, etc.).
+	// Reader pages render via <ReaderDock> in the root layout so open documents
+	// stay mounted (and keep their reading state) across navigation. This
+	// layout intentionally does not wrap or hide anything.
 	let { children } = $props();
 </script>
 
-<div class="h-dvh w-full overflow-hidden bg-slate-900">
-	{@render children()}
-</div>
+{@render children()}

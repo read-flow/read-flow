@@ -35,6 +35,7 @@ Legend: ✅ implemented · 🟡 planned (acknowledged gap) · ❌ missing · ⚠
 | `reading.epub_viewer` | ✅ | ✅ |  | Read EPUB documents |
 | `reading.standalone_epub` | ✅ |  |  | Open a local EPUB in the standalone COSMIC reader and restore its reading position |
 | `reading.pdf_viewer` | ✅ | ✅ |  | Read PDF documents |
+| `reading.multi_reader` | 🟡 | ✅ |  | Keep multiple documents open at once and switch between them from a tab strip |
 | `reading.image_viewer` | ✅ |  |  | View raster/SVG images |
 | `remotes.manage` | ✅ | ✅ |  | Add/edit/delete/reorder remote servers |
 | `remotes.status` | ✅ | ✅ | ✅ | Check a server's reachability/status |
@@ -54,4 +55,4 @@ Legend: ✅ implemented · 🟡 planned (acknowledged gap) · ❌ missing · ⚠
 | `app.epub_viewer_choice` | ✅ |  |  | Open the current EPUB in the MuPDF viewer or an external application, from the viewer's context pane |
 | `app.theme_overrides` | ✅ |  |  | Per-app theme overrides (dark/light, accent, density, roundness, frosted glass, interface font, monospace font) without changing global COSMIC settings |
 
-_47 features tracked._
+_48 features tracked._

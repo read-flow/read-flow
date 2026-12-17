@@ -176,6 +176,12 @@ description = "Read PDF documents"
 surfaces = ["cosmic", "pwa"]
 
 [[feature]]
+id = "reading.multi_reader"
+description = "Keep multiple documents open at once and switch between them from a tab strip"
+surfaces = ["cosmic", "pwa"]
+gaps = ["cosmic"]
+
+[[feature]]
 id = "reading.image_viewer"
 description = "View raster/SVG images"
 surfaces = ["cosmic"]
