@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+  <title>Links and notes</title>
+  <link rel="stylesheet" type="text/css" href="../css/style.css"/>
+</head>
+<body>
+  <section id="links" epub:type="chapter">
+    <h1>4. Links and notes</h1>
+    <p>This chapter shows every kind of link. Activate each one to check where it goes.</p>
+
+    <h2 id="internal-links">Links inside the book</h2>
+    <ul>
+      <li><a href="text.xhtml">The start of the first chapter</a>.</li>
+      <li><a href="blocks.xhtml#tables">The tables section of the blocks chapter</a>.</li>
+      <li><a href="#notes">The notes section further down this chapter</a>.</li>
+      <li><a href="appendix.xhtml">The appendix</a>, which is outside the reading order: it
+      opens only through links like this one.</li>
+      <li>A link can carry <a href="images.xhtml#figures"><strong>bold</strong> and
+      <em>italic</em> text</a>.</li>
+    </ul>
+
+    <h2 id="external-links">Links out of the book</h2>
+    <p>This link opens in a web browser:
+    <a href="https://www.w3.org/TR/epub-33/">the EPUB 3.3 specification</a>.</p>
+
+    <h2 id="notes">Notes</h2>
+    <p id="note-call-1">A note reference shows a small marker that opens the note: here is
+    one<a href="#fn1" epub:type="noteref" id="ref1">1</a>. The note itself sits in an aside
+    marked as a footnote and does not appear in the running text.</p>
+    <aside id="fn1" epub:type="footnote">
+      <p>This is the first footnote. Its <a href="#ref1">back link</a> returns to the
+      paragraph that refers to it.</p>
+    </aside>
+    <p>Notes can also be collected at the end of a chapter as endnotes, like this
+    one<a href="#en1" epub:type="noteref" id="ref2">2</a> and this
+    one<a href="#en2" epub:type="noteref" id="ref3">3</a>.</p>
+
+    <section epub:type="endnotes" role="doc-endnotes">
+      <h2>Endnotes</h2>
+      <ol>
+        <li id="en1"><p>The first endnote. <a href="#ref2">Back</a>.</p></li>
+        <li id="en2"><p>The second endnote, with <em>styled</em> text.
+        <a href="#ref3">Back</a>.</p></li>
+      </ol>
+    </section>
+  </section>
+</body>
+</html>

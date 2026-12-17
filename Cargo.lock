@@ -1384,6 +1384,7 @@ dependencies = [
  "iced_accessibility",
  "image",
  "libcosmic",
+ "read-flow-fixtures",
  "rstest",
  "tracing",
 ]
@@ -1397,6 +1398,7 @@ dependencies = [
  "i18n-embed-fl",
  "libcosmic",
  "open",
+ "read-flow-fixtures",
  "read-flow-widgets",
  "rfd",
  "rust-embed",
@@ -2381,6 +2383,7 @@ dependencies = [
  "html5ever",
  "image",
  "quick-xml 0.42.0",
+ "read-flow-fixtures",
  "regex",
  "rstest",
  "serde",
@@ -6403,6 +6406,7 @@ dependencies = [
  "provider",
  "rand 0.10.4",
  "read-flow-core",
+ "read-flow-fixtures",
  "read-flow-widgets",
  "regex",
  "reqwest",
@@ -6482,6 +6486,13 @@ dependencies = [
  "xz2",
  "zip",
  "zstd",
+]
+
+[[package]]
+name = "read-flow-fixtures"
+version = "0.7.1"
+dependencies = [
+ "zip",
 ]
 
 [[package]]

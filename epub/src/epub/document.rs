@@ -287,4 +287,43 @@ mod tests {
 
         std::fs::remove_dir_all(&dir).ok();
     }
+
+    #[test]
+    fn showcase_declares_metadata_navigation_and_cover() {
+        let doc = EpubDocument::open(read_flow_fixtures::showcase_epub()).unwrap();
+
+        let metadata = doc.metadata();
+        assert_eq!(metadata.title.as_deref(), Some("Read Flow EPUB Showcase"));
+        assert_eq!(metadata.authors.len(), 2);
+        assert_eq!(metadata.language.as_deref(), Some("en"));
+        assert!(metadata.publisher.is_some());
+        assert!(metadata.identifier.is_some());
+        assert!(metadata.date.is_some());
+
+        let nested = |label: &str| {
+            doc.nav()
+                .iter()
+                .find(|entry| entry.label == label)
+                .unwrap_or_else(|| panic!("{label} missing from the contents"))
+                .clone()
+        };
+        assert_eq!(nested("3. Images").depth, 0);
+        let figures = nested("Figures");
+        assert_eq!(figures.depth, 1);
+        assert_eq!(figures.href, "OEBPS/text/images.xhtml#figures");
+
+        assert!(
+            doc.cover_bytes()
+                .is_some_and(|bytes| bytes.starts_with(b"\x89PNG"))
+        );
+
+        let appendix = doc.spine().last().unwrap();
+        assert!(appendix.href.ends_with("appendix.xhtml"));
+        assert!(!appendix.linear);
+        assert!(
+            doc.spine()[..doc.spine().len() - 1]
+                .iter()
+                .all(|item| item.linear)
+        );
+    }
 }

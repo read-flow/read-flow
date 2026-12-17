@@ -60,6 +60,11 @@ test *args:
 bdd driver='rest':
     BDD_DRIVER={{driver}} cargo nextest run -p read-flow bdd
 
+# Builds the showcase EPUB from features/fixtures/showcase/ and opens it in the standalone reader
+showcase-epub:
+    cargo build -p read-flow-fixtures
+    cargo run -p cosmic-epub-reader -- target/fixtures/showcase.epub
+
 # Runs a clippy check
 check *args:
     cargo clippy --all-features {{args}} -- -W clippy::pedantic

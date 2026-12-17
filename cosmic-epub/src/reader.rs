@@ -363,60 +363,45 @@ mod tests {
 
     use super::*;
 
-    fn fixture() -> std::path::PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../features/fixtures/sample.epub")
+    fn showcase() -> &'static Path {
+        read_flow_fixtures::showcase_epub()
     }
 
-    fn book_with_note(path: &Path) -> LoadedBook {
-        let mut book = LoadedBook::open(path).expect("load book");
-        let chapter = &book.chapters[0];
-        book.chapters[0] = EpubChapter::new(
-            chapter.label.clone(),
-            chapter.href.clone(),
-            vec![
-                ContentBlock::HorizontalRule,
-                ContentBlock::Anchor {
-                    id: "reference".into(),
-                },
-                ContentBlock::Footnote {
-                    id: "note".into(),
-                    blocks: Vec::new(),
-                },
-            ],
-            vec![vec![1, 0], Vec::new(), vec![1, 1]],
-            String::new(),
-        );
-        book
+    /// The showcase, opened at its contents entry `label`.
+    fn showcase_at(label: &str) -> Reader {
+        let mut reader = Reader::open(showcase(), None).expect("open the showcase");
+        let index = reader
+            .toc()
+            .iter()
+            .position(|entry| entry.label == label)
+            .unwrap_or_else(|| panic!("{label} missing from the contents"));
+        reader.select_nav(index);
+        reader
+    }
+
+    fn current_chapter(reader: &Reader) -> &EpubChapter {
+        &reader.chapters[reader.chapter]
     }
 
     #[test]
     fn legacy_positions_skip_inline_images_their_offsets_did_not_count() {
-        let path = fixture();
-        let mut book = LoadedBook::open(&path).expect("load book");
-        let chapter = &book.chapters[0];
-        let (blocks, paths) = epub::content::parse_xhtml_with_paths(
-            b"<html><body><p>A <img src='i.svg' alt='i'/> B more</p></body></html>",
-            &chapter.href,
-            &epub::StyleSheet::empty(),
-            &mut |_| {
-                Some((
-                    b"<svg width='16' height='16'/>".to_vec(),
-                    "image/svg+xml".into(),
-                ))
-            },
-        );
-        book.chapters[0] = EpubChapter::new(
-            chapter.label.clone(),
-            chapter.href.clone(),
-            blocks,
-            paths,
-            String::new(),
-        );
-        let chapter_href = book.chapters[0].href.clone();
+        let reader = showcase_at("Inline images");
+        let chapter = current_chapter(&reader);
+        let (block, glyph) = chapter
+            .blocks()
+            .iter()
+            .enumerate()
+            .find_map(|(index, block)| match block {
+                ContentBlock::Paragraph { text, .. } if text.contains("Na\u{fffc}al") => {
+                    Some((index, text.chars().position(|c| c == '\u{fffc}')?))
+                }
+                _ => None,
+            })
+            .expect("a paragraph with a glyph image inside a word");
         let position = |legacy_image_offsets, char_offset| Position {
-            chapter_href: chapter_href.clone(),
-            cfi: "epubcfi(/6/2!/2/2:0)".into(),
-            block: 0,
+            chapter_href: chapter.href.clone(),
+            cfi: chapter.locator(reader.chapter, block).to_cfi(None),
+            block,
             cut: BlockCut {
                 child: 0,
                 char_offset,
@@ -424,45 +409,60 @@ mod tests {
             legacy_image_offsets,
         };
 
-        let reader = Reader::from_loaded(&path, book.clone(), Some(position(true, 4)));
-        assert_eq!(reader.position(), Some(position(false, 6)));
-        let reader = Reader::from_loaded(&path, book, Some(position(false, 4)));
-        assert_eq!(reader.position(), Some(position(false, 4)));
+        // "al" after the glyph: the old offset skipped the image.
+        let reopened = Reader::open(showcase(), Some(position(true, glyph))).unwrap();
+        assert_eq!(reopened.position(), Some(position(false, glyph + 1)));
+        let reopened = Reader::open(showcase(), Some(position(false, glyph + 1))).unwrap();
+        assert_eq!(reopened.position(), Some(position(false, glyph + 1)));
     }
 
     #[test]
     fn footnote_and_backlink_preserve_their_targets() {
-        let path = fixture();
-        let mut reader = Reader::from_loaded(&path, book_with_note(&path), None);
-        reader.follow_link("#note");
-        assert_eq!(reader.position().unwrap().block, 2);
-        reader.follow_link("#reference");
+        let mut reader = showcase_at("Notes");
+        reader.follow_link("#fn1");
+        let note = current_chapter(&reader).block_for_fragment("fn1");
+        assert_eq!(reader.position().map(|p| p.block), note);
+        reader.follow_link("#ref1");
+        let reference = current_chapter(&reader).block_for_fragment("ref1");
         let position = reader.position().unwrap();
-        assert_eq!(position.block, 1);
+        assert_eq!(Some(position.block), reference);
 
-        let reopened = Reader::from_loaded(&path, book_with_note(&path), Some(position.clone()));
+        let reopened = Reader::open(showcase(), Some(position.clone())).unwrap();
         assert_eq!(reopened.position(), Some(position));
     }
 
     #[test]
     fn turning_past_linear_spine_stays_in_the_linear_spine_after_following_an_appendix() {
-        let path = fixture();
-        let mut reader = Reader::open(&path, None).expect("open book");
-        reader.chapters.push(EpubChapter::new(
-            "Appendix".into(),
-            "appendix.xhtml".into(),
-            vec![ContentBlock::HorizontalRule],
-            vec![vec![1, 0]],
-            String::new(),
-        ));
+        let mut reader = showcase_at("Links inside the book");
         reader.viewport.set((800.0, 600.0));
         reader.page_area.set((600.0, 500.0));
+        let links = reader.chapter;
 
-        reader.follow_link("/appendix.xhtml");
-        assert_eq!(reader.chapter, 1);
+        reader.follow_link("appendix.xhtml");
+        assert!(reader.chapter_href().unwrap().ends_with("appendix.xhtml"));
+        assert!(reader.chapter >= reader.linear_chapters);
         reader.turn_page(false);
-        assert_eq!(reader.chapter, 0);
+        assert_eq!(reader.chapter, links);
         reader.turn_page(true);
-        assert_eq!(reader.chapter, 0);
+        assert!(reader.chapter < reader.linear_chapters);
+    }
+
+    #[test]
+    fn paging_forward_visits_every_linear_chapter_in_order() {
+        let mut reader = Reader::open(showcase(), None).unwrap();
+        reader.viewport.set((800.0, 600.0));
+        reader.page_area.set((600.0, 500.0));
+        let mut visited = vec![reader.chapter];
+        for _ in 0..500 {
+            let before = reader.position();
+            reader.turn_page(true);
+            if reader.position() == before {
+                break;
+            }
+            if visited.last() != Some(&reader.chapter) {
+                visited.push(reader.chapter);
+            }
+        }
+        assert_eq!(visited, (0..reader.linear_chapters).collect::<Vec<_>>());
     }
 }

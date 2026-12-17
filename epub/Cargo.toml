@@ -17,5 +17,6 @@ quick-xml = { workspace = true }
 zip = { workspace = true, features = ["deflate"] }
 
 [dev-dependencies]
+read-flow-fixtures = { path = "../features/fixtures" }
 rstest = { workspace = true }
 assert4rs = { workspace = true }

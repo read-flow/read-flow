@@ -15,4 +15,5 @@ libcosmic = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+read-flow-fixtures = { path = "../features/fixtures" }
 rstest.workspace = true

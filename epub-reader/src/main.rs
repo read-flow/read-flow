@@ -714,25 +714,22 @@ mod tests {
             Config::with_custom_path(App::APP_ID, 1, state.path().into())
                 .expect("isolated test configuration")
         };
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../features/fixtures/sample.epub");
+        let path = read_flow_fixtures::showcase_epub();
         let other = Path::new("other.epub");
-        let initial = Reader::open(&path, None)
-            .expect("open fixture")
-            .position()
-            .unwrap();
+        let mut reader = Reader::open(path, None).expect("open fixture");
+        let initial = reader.position().unwrap();
+        reader.select_nav(reader.toc().len() - 1);
         let saved = Position {
-            cfi: "epubcfi(/6/2!/4/4:0)".into(),
-            block: 1,
             cut: BlockCut {
                 child: 0,
                 char_offset: 12,
             },
-            ..initial.clone()
+            ..reader.position().unwrap()
         };
         write_position(&config(), other, initial).expect("save other book");
-        write_position(&config(), &path, saved.clone()).expect("save fixture book");
+        write_position(&config(), path, saved.clone()).expect("save fixture book");
 
-        let restored = Reader::open(&path, read_position(&config(), &path))
+        let restored = Reader::open(path, read_position(&config(), path))
             .expect("reopen fixture")
             .position();
         assert_eq!(restored, Some(saved.clone()));

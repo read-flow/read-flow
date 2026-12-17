@@ -32,6 +32,9 @@ cargo run -p read-flow
 # Run the standalone COSMIC EPUB reader
 cargo run -p cosmic-epub-reader
 
+# Build the showcase EPUB and open it in the standalone reader
+just showcase-epub
+
 # Run the headless server (no UI) — this is the user-facing server
 cargo run -p read-flow -- --headless --address 0.0.0.0 --port 8000
 
@@ -59,6 +62,7 @@ Rust workspace (edition 2024, resolver 3), multiple crates + JS PWA:
 - **`widgets/`** (MIT) — Shared UI widgets for COSMIC app.
 - **`cosmic-epub/`** (MIT) — EPUB chapter loading, pagination, page view and rendering shared by the COSMIC readers. Depends on `epub/`.
 - **`epub-reader/`** (MIT; package `cosmic-epub-reader`) — Standalone COSMIC EPUB reader, one window per book. Menus, About panel, collapsible contents sidebar (`read-flow-widgets`). i18n en/fr/nl via Fluent in `epub-reader/i18n/`, language from the system locale; logs through `tracing`. Entry: `epub-reader/src/main.rs`.
+- **`features/fixtures/`** (MIT; package `read-flow-fixtures`, test-only) — Shared test fixtures. `showcase/` is the unzipped source of the showcase EPUB: one book with every EPUB feature the readers support, each chapter saying what it should look like. The build script zips it to `read_flow_fixtures::SHOWCASE_EPUB` and to `target/fixtures/showcase.epub`. Tests of EPUB parsing, rendering and reading use it; when adding an EPUB feature, extend the showcase to show it (`cosmic-epub`'s `showcase_shows_every_kind_of_content` fails to compile for a new `ContentBlock` kind until then).
 - **`pwa/`** — SvelteKit + TypeScript PWA. Fuse.js fuzzy search, PDF.js + epub.js rendering, IndexedDB via Dexie.
 
 ### Dependency flow

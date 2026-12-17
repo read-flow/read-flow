@@ -533,5 +533,103 @@ mod tests {
         let key = data.as_ptr() as usize;
         assert_eq!(cloned.image_handles()[&key], chapter.image_handles()[&key]);
     }
+
+    fn showcase() -> Vec<EpubChapter> {
+        let (_, chapters, _) =
+            load_epub_chapters(read_flow_fixtures::showcase_epub()).expect("load the showcase");
+        chapters
+    }
+
+    /// Names of the kinds of content in `blocks`, nested content included.
+    /// The match is exhaustive, so a new kind of block fails to compile here
+    /// until the showcase EPUB shows it too.
+    fn content_kinds(blocks: &[ContentBlock]) -> Vec<&'static str> {
+        let has_inline_image = |spans: &[epub::TextSpan]| spans.iter().any(|s| s.image.is_some());
+        blocks
+            .iter()
+            .flat_map(|block| match block {
+                ContentBlock::Heading { .. } => vec!["heading"],
+                ContentBlock::Paragraph { spans, .. } if has_inline_image(spans) => {
+                    vec!["paragraph", "inline image"]
+                }
+                ContentBlock::Paragraph { .. } => vec!["paragraph"],
+                ContentBlock::Preformatted { .. } => vec!["preformatted"],
+                ContentBlock::BlockQuote { children } => {
+                    [vec!["block quote"], content_kinds(children)].concat()
+                }
+                ContentBlock::UnorderedList { .. } => vec!["unordered list"],
+                ContentBlock::OrderedList { .. } => vec!["ordered list"],
+                ContentBlock::Image { .. } => vec!["image"],
+                ContentBlock::LinkedImage { image, .. } => [
+                    vec!["linked image"],
+                    content_kinds(std::slice::from_ref(image)),
+                ]
+                .concat(),
+                ContentBlock::Svg { .. } => vec!["svg"],
+                ContentBlock::Table { .. } => vec!["table"],
+                ContentBlock::HorizontalRule => vec!["horizontal rule"],
+                ContentBlock::Footnote { blocks, .. } => {
+                    [vec!["footnote"], content_kinds(blocks)].concat()
+                }
+                ContentBlock::Anchor { .. } => vec!["anchor"],
+                ContentBlock::Figure { blocks, .. } => {
+                    [vec!["figure"], content_kinds(blocks)].concat()
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn showcase_shows_every_kind_of_content() {
+        let kinds: std::collections::BTreeSet<_> = showcase()
+            .iter()
+            .flat_map(|chapter| content_kinds(chapter.blocks()))
+            .collect();
+        let expected = [
+            "anchor",
+            "block quote",
+            "figure",
+            "footnote",
+            "heading",
+            "horizontal rule",
+            "image",
+            "inline image",
+            "linked image",
+            "ordered list",
+            "paragraph",
+            "preformatted",
+            "svg",
+            "table",
+            "unordered list",
+        ];
+        assert_eq!(kinds, expected.into_iter().collect());
+    }
+
+    #[test]
+    fn showcase_keeps_loose_text_in_reading_order() {
+        let chapters = showcase();
+        let chapter = chapters
+            .iter()
+            .find(|chapter| chapter.href.ends_with("irregular.xhtml"))
+            .expect("the irregular markup chapter");
+        fn texts(blocks: &[ContentBlock]) -> Vec<String> {
+            blocks
+                .iter()
+                .flat_map(|block| match block {
+                    ContentBlock::Paragraph { text, .. } => vec![text.clone()],
+                    ContentBlock::BlockQuote { children } => texts(children),
+                    _ => Vec::new(),
+                })
+                .collect()
+        }
+        let numbers: Vec<u32> = texts(chapter.blocks())
+            .iter()
+            .filter_map(|text| {
+                let text = text.trim_start_matches("> ");
+                text.split_once(". ")?.0.parse().ok()
+            })
+            .collect();
+        assert_eq!(numbers, (1..=9).collect::<Vec<_>>());
+    }
 }
 pub mod inline;

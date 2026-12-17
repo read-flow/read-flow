@@ -1,0 +1,14 @@
+[package]
+name = "read-flow-fixtures"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT"
+publish = false
+description = "Test fixtures shared by the workspace, including the showcase EPUB"
+
+[build-dependencies]
+zip = { workspace = true, features = ["deflate"] }
+
+[dev-dependencies]
+zip = { workspace = true, features = ["deflate"] }
