@@ -24,6 +24,11 @@ flowchart LR
     B -->|No| D[Show source]
 ```
 
+```plantuml
+Reader -> Renderer: open document
+Renderer -> Reader: PlantUML diagram
+```
+
 ```rust
 fn main() { println!("hello"); }
 ```
