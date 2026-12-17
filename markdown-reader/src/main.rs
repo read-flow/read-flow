@@ -179,6 +179,7 @@ type MigrationData = (
 );
 
 /// @feature: reading.markdown_mermaid
+/// @feature: reading.markdown_plantuml
 /// @feature: reading.markdown_inline_images
 fn parse_document(
     path: &Path,

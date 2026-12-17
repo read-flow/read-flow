@@ -15,6 +15,7 @@ workspace crates may carry their own versions; see [RELEASING.md](RELEASING.md).
 - The PWA can keep multiple documents open at once and switch between them from a tab strip in the left menu pane (desktop sidebar and mobile bottom nav), with the open set persisted across page reloads.
 - Add a standalone COSMIC Markdown reader with scrolling and paginated layouts.
 - Render Mermaid code blocks as diagrams in the Markdown reader.
+- Render PlantUML code blocks as diagrams in the Markdown reader; a block that does not render stays as code.
 - Render images inline with Markdown text, including linked images.
 - Render images inline with EPUB text in read-flow and the standalone EPUB reader;
   images taller than a few lines are drawn as blocks between the text.

@@ -27,6 +27,25 @@ async fn mermaid_code_block_is_rendered(_world: &mut BddWorld) {
     );
 }
 
+#[then("a PlantUML code block is rendered as a diagram")]
+async fn plantuml_code_block_is_rendered(_world: &mut BddWorld) {
+    let blocks = cosmic_markdown::parse("```plantuml\nAlice -> Bob: hello\n```", &mut |_| None)
+        .expect("parse Markdown");
+    assert!(
+        matches!(&blocks[0], epub::ContentBlock::Svg { content, .. } if content.contains("<svg"))
+    );
+}
+
+#[then("an unsupported PlantUML code block stays as code")]
+async fn unsupported_plantuml_stays_code(_world: &mut BddWorld) {
+    let blocks = cosmic_markdown::parse("```plantuml\n@startgantt\n@endgantt\n```", &mut |_| None)
+        .expect("parse Markdown");
+    assert!(matches!(
+        &blocks[0],
+        epub::ContentBlock::Preformatted { language: Some(language), .. } if language == "plantuml"
+    ));
+}
+
 #[then("a Markdown paragraph retains its inline image between its text")]
 async fn inline_image_in_markdown_paragraph(_world: &mut BddWorld) {
     let blocks = cosmic_markdown::parse("Before ![diagram](a.png) after", &mut |_| None)

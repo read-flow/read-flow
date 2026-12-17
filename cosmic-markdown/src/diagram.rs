@@ -42,6 +42,22 @@ impl DiagramPalette {
         }
     }
 
+    /// PlantUML presentation that draws every element in this palette. Notes,
+    /// activations and frames use the surface, so text stays readable.
+    pub(crate) fn plantuml_presentation(&self) -> plantuml_rs::Presentation {
+        let surface = hex(self.surface);
+        plantuml_rs::Presentation {
+            text_color: hex(self.foreground),
+            node_fill: surface.clone(),
+            line_color: hex(self.foreground),
+            background_color: hex(self.background),
+            note_fill: surface.clone(),
+            activation_fill: surface.clone(),
+            frame_fill: surface,
+            ..plantuml_rs::Presentation::default()
+        }
+    }
+
     /// Mermaid theme that draws every element in this palette.
     pub(crate) fn mermaid_theme(&self) -> mermaid_rs_renderer::Theme {
         let background = hex(self.background);

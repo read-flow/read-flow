@@ -2,6 +2,7 @@
 
 pub mod diagram;
 pub mod migration;
+mod plantuml;
 pub mod reader;
 
 use diagram::DiagramPalette;
@@ -9,7 +10,7 @@ use epub::ContentBlock;
 
 /// Parse CommonMark and GitHub-flavored Markdown into the EPUB renderer's blocks.
 /// The host resolves image paths and supplies their bytes and media type.
-/// Mermaid diagrams use [`DiagramPalette::default`]; see [`parse_with_palette`].
+/// Diagrams use [`DiagramPalette::default`]; see [`parse_with_palette`].
 pub fn parse(
     source: &str,
     resolve_image: &mut impl FnMut(&str) -> Option<(Vec<u8>, String)>,
@@ -17,7 +18,7 @@ pub fn parse(
     parse_with_palette(source, DiagramPalette::default(), resolve_image)
 }
 
-/// Like [`parse`], with Mermaid diagrams drawn in the given palette.
+/// Like [`parse`], with Mermaid and PlantUML diagrams drawn in the given palette.
 pub fn parse_with_palette(
     source: &str,
     diagrams: DiagramPalette,
@@ -26,9 +27,8 @@ pub fn parse_with_palette(
     let mut options = markdown::Options::gfm();
     options.compile.allow_dangerous_html = true;
     let html = markdown::to_html_with_options(source, &options)?;
-    let mut blocks = epub::content::parse_html_with_image_resolver(html.as_bytes(), resolve_image);
-    render_mermaid(&mut blocks, &diagrams);
-    Ok(blocks)
+    let blocks = epub::content::parse_html_with_image_resolver(html.as_bytes(), resolve_image);
+    Ok(render_diagrams(blocks, &diagrams))
 }
 
 /// Parse both representations from one HTML compilation for position migration.
@@ -55,15 +55,18 @@ pub fn parse_with_legacy(
             .or_insert_with(|| resolve_image(location))
             .clone()
     };
-    let (mut legacy, legacy_images) = epub::content::parse_legacy_markdown_html_with_image_origins(
+    let (legacy, legacy_images) = epub::content::parse_legacy_markdown_html_with_image_origins(
         html.as_bytes(),
         &mut cached_resolver,
     );
-    let (mut current, current_images) =
+    let (current, current_images) =
         epub::content::parse_markdown_html_with_origins(html.as_bytes(), &mut cached_resolver);
-    render_mermaid(&mut legacy, &diagrams);
-    render_mermaid(&mut current, &diagrams);
-    Ok((legacy, legacy_images, current, current_images))
+    Ok((
+        render_diagrams(legacy, &diagrams),
+        legacy_images,
+        render_diagrams(current, &diagrams),
+        current_images,
+    ))
 }
 
 /// Reconstruct the block structure used by saved positions before inline images.
@@ -74,39 +77,85 @@ pub fn parse_legacy(
     let mut options = markdown::Options::gfm();
     options.compile.allow_dangerous_html = true;
     let html = markdown::to_html_with_options(source, &options)?;
-    let mut blocks = epub::content::parse_legacy_markdown_html(html.as_bytes(), resolve_image);
-    render_mermaid(&mut blocks, &DiagramPalette::default());
-    Ok(blocks)
+    let blocks = epub::content::parse_legacy_markdown_html(html.as_bytes(), resolve_image);
+    Ok(render_diagrams(blocks, &DiagramPalette::default()))
 }
 
+/// Replace diagram code blocks with rendered SVG. A block that fails to render
+/// stays a code block, so its source remains visible.
+///
 /// @feature: reading.markdown_mermaid
-fn render_mermaid(blocks: &mut [ContentBlock], diagrams: &DiagramPalette) {
-    for block in blocks {
-        match block {
-            ContentBlock::Preformatted {
-                text,
-                language: Some(language),
-                ..
-            } if language.eq_ignore_ascii_case("mermaid") => {
-                let options = mermaid_rs_renderer::RenderOptions {
-                    theme: diagrams.mermaid_theme(),
-                    ..mermaid_rs_renderer::RenderOptions::default()
-                };
-                if let Ok(content) = mermaid_rs_renderer::render_with_options(text, options) {
-                    *block = ContentBlock::Svg {
-                        alt: "Mermaid diagram".into(),
-                        aspect_ratio: epub::content::parse_viewbox_aspect_ratio(&content),
-                        content,
-                        style: epub::BlockStyle::default(),
-                    };
-                }
-            }
-            ContentBlock::BlockQuote { children } => render_mermaid(children, diagrams),
-            ContentBlock::Figure { blocks, .. } | ContentBlock::Footnote { blocks, .. } => {
-                render_mermaid(blocks, diagrams)
-            }
-            _ => {}
-        }
+/// @feature: reading.markdown_plantuml
+fn render_diagrams(blocks: Vec<ContentBlock>, diagrams: &DiagramPalette) -> Vec<ContentBlock> {
+    blocks
+        .into_iter()
+        .flat_map(|block| render_diagram_block(block, diagrams))
+        .collect()
+}
+
+fn render_diagram_block(block: ContentBlock, diagrams: &DiagramPalette) -> Vec<ContentBlock> {
+    if let ContentBlock::Preformatted {
+        text,
+        language: Some(language),
+        ..
+    } = &block
+        && let Some(rendered) = render_source(language, text, diagrams)
+    {
+        return rendered;
+    }
+    vec![match block {
+        ContentBlock::BlockQuote { children } => ContentBlock::BlockQuote {
+            children: render_diagrams(children, diagrams),
+        },
+        ContentBlock::Figure {
+            blocks,
+            caption,
+            caption_text,
+        } => ContentBlock::Figure {
+            blocks: render_diagrams(blocks, diagrams),
+            caption,
+            caption_text,
+        },
+        ContentBlock::Footnote { id, blocks } => ContentBlock::Footnote {
+            id,
+            blocks: render_diagrams(blocks, diagrams),
+        },
+        other => other,
+    }]
+}
+
+/// SVG blocks for one diagram source, or `None` when it is not a diagram language
+/// or does not render.
+fn render_source(
+    language: &str,
+    text: &str,
+    diagrams: &DiagramPalette,
+) -> Option<Vec<ContentBlock>> {
+    if language.eq_ignore_ascii_case("mermaid") {
+        let options = mermaid_rs_renderer::RenderOptions {
+            theme: diagrams.mermaid_theme(),
+            ..mermaid_rs_renderer::RenderOptions::default()
+        };
+        let content = mermaid_rs_renderer::render_with_options(text, options).ok()?;
+        return Some(vec![svg_block("Mermaid diagram", content)]);
+    }
+    if plantuml::is_language(language) {
+        let svgs = plantuml::render(text, diagrams).ok()?;
+        return (!svgs.is_empty()).then(|| {
+            svgs.into_iter()
+                .map(|svg| svg_block("PlantUML diagram", svg))
+                .collect()
+        });
+    }
+    None
+}
+
+fn svg_block(alt: &str, content: String) -> ContentBlock {
+    ContentBlock::Svg {
+        alt: alt.into(),
+        aspect_ratio: epub::content::parse_viewbox_aspect_ratio(&content),
+        content,
+        style: epub::BlockStyle::default(),
     }
 }
 
@@ -315,6 +364,52 @@ mod tests {
         assert!(svg.contains("#0080ff"), "{svg}");
         // The default light background is gone.
         assert!(!svg.contains("fill=\"#FFFFFF\""), "{svg}");
+    }
+
+    #[test]
+    fn plantuml_fences_render_as_svg() {
+        let blocks = super::parse("```plantuml\nAlice -> Bob: hello\n```", &mut |_| None).unwrap();
+        assert!(matches!(
+            &blocks[0],
+            ContentBlock::Svg { content, alt, .. } if content.contains("<svg") && alt == "PlantUML diagram"
+        ));
+    }
+
+    #[test]
+    fn puml_fences_and_several_diagrams_render_each_diagram() {
+        let source = "```puml\n@startuml\nA -> B\n@enduml\n@startuml\nC -> D\n@enduml\n```";
+        let blocks = super::parse(source, &mut |_| None).unwrap();
+        let svgs = blocks
+            .iter()
+            .filter(|block| matches!(block, ContentBlock::Svg { .. }))
+            .count();
+        assert_eq!(svgs, 2);
+    }
+
+    #[test]
+    fn plantuml_that_does_not_render_stays_a_code_block() {
+        let source = "```plantuml\n@startgantt\n[Task] lasts 3 days\n@endgantt\n```";
+        let blocks = super::parse(source, &mut |_| None).unwrap();
+        assert!(matches!(
+            &blocks[0],
+            ContentBlock::Preformatted { text, language: Some(language), .. }
+                if language == "plantuml" && text.contains("@startgantt")
+        ));
+    }
+
+    #[test]
+    fn plantuml_uses_the_palette_background() {
+        let palette = super::diagram::DiagramPalette {
+            background: cosmic::cosmic_theme::palette::Srgba::new(0.0, 0.0, 0.0, 1.0),
+            ..super::diagram::DiagramPalette::default()
+        };
+        let blocks =
+            super::parse_with_palette("```plantuml\nAlice -> Bob\n```", palette, &mut |_| None)
+                .unwrap();
+        assert!(matches!(
+            &blocks[0],
+            ContentBlock::Svg { content, .. } if content.contains("#000000")
+        ));
     }
 
     #[test]

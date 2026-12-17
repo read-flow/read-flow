@@ -537,6 +537,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn plantuml_diagram_dark_golden() {
+        cosmic_golden::init();
+        let palette =
+            crate::diagram::DiagramPalette::from_cosmic(cosmic::theme::system_dark().cosmic());
+        let blocks = crate::parse_with_palette(
+            "```plantuml\nAlice -> Bob: hello\nBob --> Alice: hi\n```",
+            palette,
+            &mut |_| None,
+        )
+        .unwrap();
+        let reader = Reader::new(blocks);
+        cosmic_golden::assert_snapshot!("markdown_plantuml_dark", reader.view(), 700, 300);
+    }
+
+    #[tokio::test]
     async fn inline_image_layout_goldens() {
         cosmic_golden::init();
         let source = "Before ![check](inline-image.svg) after **bold** and [a link](https://example.com).\n\n[![linked](inline-image.svg)](https://example.com) follows its link.";

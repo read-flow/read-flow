@@ -181,6 +181,11 @@ description = "Render Mermaid diagrams in Markdown documents"
 surfaces = ["cosmic"]
 
 [[feature]]
+id = "reading.markdown_plantuml"
+description = "Render PlantUML diagrams in Markdown documents; code that does not render stays as code"
+surfaces = ["cosmic"]
+
+[[feature]]
 id = "reading.markdown_inline_images"
 description = "Render images inline with Markdown text"
 surfaces = ["cosmic"]
