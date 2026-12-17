@@ -423,6 +423,7 @@ impl From<RenderMessage> for EpubViewerMessage {
 // --- EpubViewer page ---
 
 /// @feature: reading.epub_viewer
+/// @feature: reading.epub_inline_images
 pub struct EpubViewer {
     fingerprint: Fingerprint,
     document: Document,
@@ -820,7 +821,7 @@ impl EpubViewer {
         }
 
         PageView {
-            chapter,
+            blocks: chapter.blocks(),
             context: self.page_render_context(chapter, 0.0),
             layout: self.pagination_cache.get(&self.active_chapter),
             current_page: self.current_page,
@@ -1812,6 +1813,7 @@ fn block_contains(block: &ContentBlock, query: &str) -> bool {
         ContentBlock::Image { alt, .. } | ContentBlock::Svg { alt, .. } => {
             alt.to_lowercase().contains(query)
         }
+        ContentBlock::LinkedImage { image, .. } => block_contains(image, query),
         ContentBlock::Anchor { .. } | ContentBlock::HorizontalRule => false,
     }
 }
@@ -1968,10 +1970,13 @@ impl EpubViewer {
         RenderContext {
             justify_paragraphs: self.justify_paragraphs,
             copy_code_label: || crate::fl!("epub-viewer-copy-code"),
+            open_image_label: || "Open image".into(),
+            open_link_label: || "Open link".into(),
             font_size: self.base_font_size,
             family: self.font_family.to_family(),
             max_image_height: f32::MAX,
             image_handles: chapter.image_handles(),
+            inline_image_handles: chapter.inline_image_handles(),
         }
     }
 
@@ -1986,10 +1991,13 @@ impl EpubViewer {
         RenderContext {
             justify_paragraphs: self.justify_paragraphs,
             copy_code_label: || crate::fl!("epub-viewer-copy-code"),
+            open_image_label: || "Open image".into(),
+            open_link_label: || "Open link".into(),
             font_size: self.base_font_size,
             family: self.font_family.to_family(),
             max_image_height: page_height,
             image_handles: chapter.image_handles(),
+            inline_image_handles: chapter.inline_image_handles(),
         }
     }
 
@@ -2236,10 +2244,13 @@ fn render_chapter_blocks(
     let ctx = render::RenderContext {
         justify_paragraphs: false,
         copy_code_label: || crate::fl!("epub-viewer-copy-code"),
+        open_image_label: || "Open image".into(),
+        open_link_label: || "Open link".into(),
         font_size,
         family: font::Family::Serif,
         max_image_height: 400.0,
         image_handles: chapter.image_handles(),
+        inline_image_handles: chapter.inline_image_handles(),
     };
     let mut col = cosmic::widget::column::with_capacity(chapter.blocks().len())
         .spacing(8)
@@ -2689,6 +2700,8 @@ mod height_tests {
 
     fn span(text: &str, bold: bool, italic: bool) -> TextSpan {
         TextSpan {
+            origins: Vec::new(),
+            image: None,
             text: text.to_string(),
             style: InlineStyle {
                 bold,
@@ -2701,6 +2714,12 @@ mod height_tests {
         }
     }
 
+    pub(super) fn empty_inline_image_handles() -> &'static cosmic_epub::InlineImageHandles {
+        static EMPTY: std::sync::OnceLock<cosmic_epub::InlineImageHandles> =
+            std::sync::OnceLock::new();
+        EMPTY.get_or_init(Default::default)
+    }
+
     /// How the tests draw blocks.
     fn render_context(
         image_handles: &std::collections::HashMap<usize, cosmic::widget::image::Handle>,
@@ -2708,10 +2727,13 @@ mod height_tests {
         RenderContext {
             justify_paragraphs: false,
             copy_code_label: || crate::fl!("epub-viewer-copy-code"),
+            open_image_label: || "Open image".into(),
+            open_link_label: || "Open link".into(),
             font_size: BASE_FONT_SIZE,
             family: FAMILY,
             max_image_height: 400.0,
             image_handles,
+            inline_image_handles: empty_inline_image_handles(),
         }
     }
 
@@ -2943,6 +2965,7 @@ mod split_tests {
     use super::BlockCut;
     use super::BlockMeasurer;
     use super::RenderContext;
+    use super::height_tests::empty_inline_image_handles;
     use super::try_split_block;
 
     const WIDTH: f32 = 600.0;
@@ -2960,10 +2983,13 @@ mod split_tests {
         let ctx = RenderContext {
             justify_paragraphs: false,
             copy_code_label: || crate::fl!("epub-viewer-copy-code"),
+            open_image_label: || "Open image".into(),
+            open_link_label: || "Open link".into(),
             font_size: FONT_SIZE,
             family: font::Family::Serif,
             max_image_height: 400.0,
             image_handles: &image_handles,
+            inline_image_handles: empty_inline_image_handles(),
         };
         try_split_block(
             &ctx,

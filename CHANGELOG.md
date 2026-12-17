@@ -13,10 +13,30 @@ workspace crates may carry their own versions; see [RELEASING.md](RELEASING.md).
 ### Added
 
 - The PWA can keep multiple documents open at once and switch between them from a tab strip in the left menu pane (desktop sidebar and mobile bottom nav), with the open set persisted across page reloads.
+- Add a standalone COSMIC Markdown reader with scrolling and paginated layouts.
+- Render Mermaid code blocks as diagrams in the Markdown reader.
+- Render images inline with Markdown text, including linked images.
+- Render images inline with EPUB text in read-flow and the standalone EPUB reader;
+  images taller than a few lines are drawn as blocks between the text.
 
 ### Changed
 
+- Move the Markdown reader’s display controls into a view settings pane.
+
+- Use COSMIC menus and a collapsible navigation sidebar in the standalone Markdown reader.
+- Use icon buttons for the Markdown reader’s text-size controls.
+
 ### Fixed
+
+- Keep EPUB images inside a paragraph in their place in the text instead of
+  moving them below it, and stop dropping linked images inside paragraphs.
+- Keep EPUB text that sits directly in the body, a section or a block quote
+  in its place between the blocks around it, instead of moving it after them.
+- Preserve EPUB reading positions across split nested lists.
+- Keep Markdown reading positions when switching layouts, avoid repeating the last spread, and correct fragment labels, duplicate heading slugs, and navigation to deeply nested headings.
+- Keep Markdown image order and linked-image activation, and open documents without waiting for remote images.
+- Improve the contrast of inline code in the COSMIC EPUB and Markdown readers.
+- Preserve nested lists and resolve images with matching descriptions independently.
 
 ## [0.7.1] - 2026-11-25
 

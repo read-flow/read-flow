@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct InlineStyle {
     pub bold: bool,
@@ -8,7 +10,38 @@ pub struct InlineStyle {
 }
 
 #[derive(Clone, Debug)]
+pub struct InlineImage {
+    pub id: usize,
+    pub alt: String,
+    pub data: Option<Arc<[u8]>>,
+    pub media_type: Option<String>,
+    pub natural_width: u32,
+    pub natural_height: u32,
+}
+
+/// Source identity of a rendered scalar, used to migrate Markdown positions.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum TextOrigin {
+    Text {
+        event: usize,
+        scalar: usize,
+    },
+    Image {
+        occurrence: usize,
+    },
+    Synthetic {
+        element: usize,
+        kind: u8,
+        ordinal: usize,
+    },
+}
+
+#[derive(Clone, Debug)]
 pub struct TextSpan {
+    /// Per-scalar source identities; empty for spans without provenance.
+    pub origins: Vec<TextOrigin>,
+    /// An inline image occupies one object replacement character in `text`.
+    pub image: Option<InlineImage>,
     pub text: String,
     pub style: InlineStyle,
     /// Href from an enclosing `<a>` element, if any.
@@ -73,6 +106,8 @@ pub enum ContentBlock {
         text: String,
         spans: Vec<TextSpan>,
         style: BlockStyle,
+        /// Language declared on the code element, if present.
+        language: Option<String>,
     },
     BlockQuote {
         children: Vec<ContentBlock>,
@@ -92,6 +127,11 @@ pub enum ContentBlock {
         natural_width: u32,
         /// Natural pixel height decoded from image data; 0 if unknown.
         natural_height: u32,
+    },
+    /// An image whose activation follows a link instead of opening the image viewer.
+    LinkedImage {
+        href: String,
+        image: Box<ContentBlock>,
     },
     Svg {
         alt: String,

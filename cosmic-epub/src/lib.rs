@@ -37,6 +37,7 @@ pub struct EpubChapter {
     /// time, preventing the decoded texture from ever being found in the cache.
     /// The pointer is valid for the lifetime of this chapter (data lives in `blocks`).
     image_handles: HashMap<usize, widget::image::Handle>,
+    inline_image_handles: InlineImageHandles,
     /// Raw XHTML source for debug display.
     pub raw_html: String,
 }
@@ -66,13 +67,17 @@ impl EpubChapter {
     /// Find the flat block index in `chapter` whose stored node path best matches `target`.
     /// "Best match" means the stored path is the longest prefix of `target`, giving
     /// paragraph-level granularity for any CFI including text-node sub-offsets.
+    /// Of blocks sharing that path, such as the parts of a paragraph split
+    /// around a large image, the first wins.
     pub fn block_index_for_path(&self, target: &[u32]) -> usize {
         if target.is_empty() {
             return 0;
         }
+        // `max_by_key` keeps the last maximum, so walk backwards.
         self.block_paths
             .iter()
             .enumerate()
+            .rev()
             .filter(|(_, p)| !p.is_empty() && target.starts_with(p.as_slice()))
             .max_by_key(|(_, p)| p.len())
             .map(|(i, _)| i)
@@ -81,6 +86,10 @@ impl EpubChapter {
 
     pub fn image_handles(&self) -> &HashMap<usize, widget::image::Handle> {
         &self.image_handles
+    }
+
+    pub fn inline_image_handles(&self) -> &InlineImageHandles {
+        &self.inline_image_handles
     }
 
     fn new(
@@ -93,12 +102,14 @@ impl EpubChapter {
         let blocks: Arc<[ContentBlock]> = blocks.into();
         let mut image_handles = HashMap::new();
         collect_image_handles(&blocks, &mut image_handles);
+        let inline_image_handles = collect_inline_image_handles(&blocks);
         Self {
             label,
             href,
             blocks,
             block_paths,
             image_handles,
+            inline_image_handles,
             raw_html,
         }
     }
@@ -138,7 +149,10 @@ fn resolve_svg_blocks(blocks: &mut Vec<ContentBlock>, chapter_href: &str, doc: &
 }
 
 /// Collect stable image handles keyed by data pointer, recursing into nested blocks.
-fn collect_image_handles(blocks: &[ContentBlock], map: &mut HashMap<usize, widget::image::Handle>) {
+pub fn collect_image_handles(
+    blocks: &[ContentBlock],
+    map: &mut HashMap<usize, widget::image::Handle>,
+) {
     for block in blocks {
         match block {
             ContentBlock::Image { data, .. } if !data.is_empty() => {
@@ -147,12 +161,74 @@ fn collect_image_handles(blocks: &[ContentBlock], map: &mut HashMap<usize, widge
                     widget::image::Handle::from_bytes(data.clone()),
                 );
             }
+            ContentBlock::LinkedImage { image, .. } => {
+                collect_image_handles(std::slice::from_ref(image.as_ref()), map)
+            }
             ContentBlock::Figure { blocks, .. } => collect_image_handles(blocks, map),
             ContentBlock::BlockQuote { children } => collect_image_handles(children, map),
             ContentBlock::Footnote { blocks, .. } => collect_image_handles(blocks, map),
             _ => {}
         }
     }
+}
+
+/// Stable handles for inline images, keyed by their shared payload pointer.
+pub type InlineImageHandles = HashMap<usize, render::BookImage>;
+
+/// Construct image handles once per document, including nested content.
+pub fn collect_inline_image_handles(blocks: &[ContentBlock]) -> InlineImageHandles {
+    fn spans(spans: &[epub::content::TextSpan], handles: &mut InlineImageHandles) {
+        for image in spans.iter().filter_map(|span| span.image.as_ref()) {
+            let Some(data) = &image.data else { continue };
+            let key = data.as_ptr() as usize;
+            handles.entry(key).or_insert_with(|| {
+                if image.media_type.as_deref() == Some("image/svg+xml") {
+                    render::BookImage::Svg(widget::svg::Handle::from_memory(data.to_vec()))
+                } else {
+                    let bytes = cosmic::iced::core::Bytes::from_owner(data.clone());
+                    render::BookImage::Raster {
+                        handle: widget::image::Handle::from_bytes(bytes),
+                        natural_width: image.natural_width,
+                        natural_height: image.natural_height,
+                    }
+                }
+            });
+        }
+    }
+    fn visit(blocks: &[ContentBlock], handles: &mut InlineImageHandles) {
+        for block in blocks {
+            match block {
+                ContentBlock::Paragraph { spans: content, .. }
+                | ContentBlock::Heading { spans: content, .. }
+                | ContentBlock::Preformatted { spans: content, .. } => spans(content, handles),
+                ContentBlock::UnorderedList { items } | ContentBlock::OrderedList { items, .. } => {
+                    for item in items {
+                        spans(&item.spans, handles);
+                    }
+                }
+                ContentBlock::Table { rows } => {
+                    for cell in rows.iter().flatten() {
+                        spans(&cell.spans, handles);
+                    }
+                }
+                ContentBlock::Figure {
+                    blocks, caption, ..
+                } => {
+                    spans(caption, handles);
+                    visit(blocks, handles);
+                }
+                ContentBlock::Footnote { blocks, .. } => visit(blocks, handles),
+                ContentBlock::BlockQuote { children } => visit(children, handles),
+                ContentBlock::LinkedImage { image, .. } => {
+                    visit(std::slice::from_ref(image.as_ref()), handles)
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut handles = HashMap::new();
+    visit(blocks, &mut handles);
+    handles
 }
 
 /// Load the linear chapters of an EPUB. Call from a blocking thread.
@@ -316,6 +392,126 @@ mod tests {
     use super::*;
 
     #[test]
+    fn inline_handles_share_payload_and_remain_stable_for_cloned_spans() {
+        let blocks = epub::content::parse_html_with_image_resolver(
+            b"<p>before <img src='x.png' alt='x'> after</p>",
+            &mut |_| Some((vec![1, 2, 3], "image/png".into())),
+        );
+        let ContentBlock::Paragraph { spans, .. } = &blocks[0] else {
+            panic!("expected paragraph")
+        };
+        let original = spans.iter().find(|span| span.image.is_some()).unwrap();
+        let duplicate = original.clone();
+        let data = original
+            .image
+            .as_ref()
+            .unwrap()
+            .data
+            .as_ref()
+            .unwrap()
+            .clone();
+        let key = data.as_ptr() as usize;
+        let duplicate_block = ContentBlock::Paragraph {
+            text: "\u{fffc}".into(),
+            spans: vec![duplicate],
+            style: Default::default(),
+        };
+        let mut blocks = blocks;
+        blocks.push(duplicate_block);
+        let handles = collect_inline_image_handles(&blocks);
+        assert_eq!(handles.len(), 1);
+        let render::BookImage::Raster { handle, .. } = &handles[&key] else {
+            panic!("expected raster")
+        };
+        let cloned_handle = handle.clone();
+        assert_eq!(handle, &cloned_handle);
+        let widget::image::Handle::Bytes(_, bytes) = handle else {
+            panic!("expected bytes")
+        };
+        assert_eq!(bytes.as_ptr(), data.as_ptr());
+        assert_eq!(
+            handles.get(&key).map(|h| match h {
+                render::BookImage::Raster { handle, .. } => handle,
+                _ => unreachable!(),
+            }),
+            Some(&cloned_handle)
+        );
+    }
+
+    #[test]
+    fn inline_svg_handle_is_reused() {
+        let blocks = epub::content::parse_html_with_image_resolver(
+            b"<p>A <img src='x.svg' alt='x'> B</p>",
+            &mut |_| Some((b"<svg viewBox='0 0 3 2'/>".to_vec(), "image/svg+xml".into())),
+        );
+        let ContentBlock::Paragraph { spans, .. } = &blocks[0] else {
+            panic!("expected paragraph")
+        };
+        let image = spans.iter().find_map(|span| span.image.as_ref()).unwrap();
+        let key = image.data.as_ref().unwrap().as_ptr() as usize;
+        let handles = collect_inline_image_handles(&blocks);
+        let render::BookImage::Svg(handle) = &handles[&key] else {
+            panic!("expected svg")
+        };
+        let cloned = handle.clone();
+        assert_eq!(handle, &cloned);
+        assert!(
+            matches!(handles.get(&key), Some(render::BookImage::Svg(cached)) if cached == &cloned)
+        );
+    }
+
+    #[test]
+    fn split_nested_list_locators_resolve_to_the_original_block() {
+        let html =
+            b"<html><body><ol><li>one<ul><li>nested</li></ul></li><li>two</li></ol></body></html>";
+        let (blocks, paths) = epub::content::parse_xhtml_with_paths(
+            html,
+            "chapter.xhtml",
+            &epub::StyleSheet::empty(),
+            &mut |_| None,
+        );
+        let chapter = EpubChapter::new(
+            "Chapter".into(),
+            "chapter.xhtml".into(),
+            blocks,
+            paths,
+            String::new(),
+        );
+        for index in 0..chapter.blocks().len() {
+            let locator = chapter.locator(0, index);
+            assert_eq!(chapter.block_index_for_path(&locator.node_path), index);
+        }
+    }
+
+    #[test]
+    fn locator_of_a_paragraph_split_around_a_large_image_resolves_to_its_first_part() {
+        let html = b"<html><body><p>Intro</p><p>Before <img src='big.svg' alt='big'/> after</p></body></html>";
+        let (blocks, paths) = epub::content::parse_xhtml_with_paths(
+            html,
+            "chapter.xhtml",
+            &epub::StyleSheet::empty(),
+            &mut |_| {
+                Some((
+                    b"<svg width='400' height='300'/>".to_vec(),
+                    "image/svg+xml".into(),
+                ))
+            },
+        );
+        let chapter = EpubChapter::new(
+            "Chapter".into(),
+            "chapter.xhtml".into(),
+            blocks,
+            paths,
+            String::new(),
+        );
+        assert_eq!(chapter.blocks().len(), 4);
+        for index in 1..4 {
+            let locator = chapter.locator(0, index);
+            assert_eq!(chapter.block_index_for_path(&locator.node_path), 1);
+        }
+    }
+
+    #[test]
     fn cloned_chapter_keeps_its_image_handle() {
         let chapter = EpubChapter::new(
             "Chapter".into(),
@@ -337,4 +533,103 @@ mod tests {
         let key = data.as_ptr() as usize;
         assert_eq!(cloned.image_handles()[&key], chapter.image_handles()[&key]);
     }
+
+    fn showcase() -> Vec<EpubChapter> {
+        let (_, chapters, _) =
+            load_epub_chapters(read_flow_fixtures::showcase_epub()).expect("load the showcase");
+        chapters
+    }
+
+    /// Names of the kinds of content in `blocks`, nested content included.
+    /// The match is exhaustive, so a new kind of block fails to compile here
+    /// until the showcase EPUB shows it too.
+    fn content_kinds(blocks: &[ContentBlock]) -> Vec<&'static str> {
+        let has_inline_image = |spans: &[epub::TextSpan]| spans.iter().any(|s| s.image.is_some());
+        blocks
+            .iter()
+            .flat_map(|block| match block {
+                ContentBlock::Heading { .. } => vec!["heading"],
+                ContentBlock::Paragraph { spans, .. } if has_inline_image(spans) => {
+                    vec!["paragraph", "inline image"]
+                }
+                ContentBlock::Paragraph { .. } => vec!["paragraph"],
+                ContentBlock::Preformatted { .. } => vec!["preformatted"],
+                ContentBlock::BlockQuote { children } => {
+                    [vec!["block quote"], content_kinds(children)].concat()
+                }
+                ContentBlock::UnorderedList { .. } => vec!["unordered list"],
+                ContentBlock::OrderedList { .. } => vec!["ordered list"],
+                ContentBlock::Image { .. } => vec!["image"],
+                ContentBlock::LinkedImage { image, .. } => [
+                    vec!["linked image"],
+                    content_kinds(std::slice::from_ref(image)),
+                ]
+                .concat(),
+                ContentBlock::Svg { .. } => vec!["svg"],
+                ContentBlock::Table { .. } => vec!["table"],
+                ContentBlock::HorizontalRule => vec!["horizontal rule"],
+                ContentBlock::Footnote { blocks, .. } => {
+                    [vec!["footnote"], content_kinds(blocks)].concat()
+                }
+                ContentBlock::Anchor { .. } => vec!["anchor"],
+                ContentBlock::Figure { blocks, .. } => {
+                    [vec!["figure"], content_kinds(blocks)].concat()
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn showcase_shows_every_kind_of_content() {
+        let kinds: std::collections::BTreeSet<_> = showcase()
+            .iter()
+            .flat_map(|chapter| content_kinds(chapter.blocks()))
+            .collect();
+        let expected = [
+            "anchor",
+            "block quote",
+            "figure",
+            "footnote",
+            "heading",
+            "horizontal rule",
+            "image",
+            "inline image",
+            "linked image",
+            "ordered list",
+            "paragraph",
+            "preformatted",
+            "svg",
+            "table",
+            "unordered list",
+        ];
+        assert_eq!(kinds, expected.into_iter().collect());
+    }
+
+    #[test]
+    fn showcase_keeps_loose_text_in_reading_order() {
+        let chapters = showcase();
+        let chapter = chapters
+            .iter()
+            .find(|chapter| chapter.href.ends_with("irregular.xhtml"))
+            .expect("the irregular markup chapter");
+        fn texts(blocks: &[ContentBlock]) -> Vec<String> {
+            blocks
+                .iter()
+                .flat_map(|block| match block {
+                    ContentBlock::Paragraph { text, .. } => vec![text.clone()],
+                    ContentBlock::BlockQuote { children } => texts(children),
+                    _ => Vec::new(),
+                })
+                .collect()
+        }
+        let numbers: Vec<u32> = texts(chapter.blocks())
+            .iter()
+            .filter_map(|text| {
+                let text = text.trim_start_matches("> ");
+                text.split_once(". ")?.0.parse().ok()
+            })
+            .collect();
+        assert_eq!(numbers, (1..=9).collect::<Vec<_>>());
+    }
 }
+pub mod inline;

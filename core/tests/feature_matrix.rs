@@ -57,7 +57,12 @@ fn workspace_root() -> PathBuf {
 
 fn surface_dirs(surface: &str) -> Vec<&'static str> {
     match surface {
-        "cosmic" => vec!["cosmic/src", "widgets/src", "epub-reader/src"],
+        "cosmic" => vec![
+            "cosmic/src",
+            "widgets/src",
+            "epub-reader/src",
+            "markdown-reader/src",
+        ],
         "pwa" => vec!["pwa/src"],
         "rest" => vec!["core/src"],
         other => panic!("unknown surface {other}"),

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+  <title>Irregular markup</title>
+  <link rel="stylesheet" type="text/css" href="../css/style.css"/>
+</head>
+<body>
+  <h1 id="irregular">5. Irregular markup</h1>
+  <p>Real books do not always wrap their text in paragraphs. This chapter keeps such text
+  where the book put it. Read the numbered lines below: they must appear in order, from one
+  to nine.</p>
+  <p>1. A normal paragraph.</p>
+  2. Text directly in the body, between two paragraphs, as if its opening tag were missing.
+  <p>3. A normal paragraph again.</p>
+  <div>
+    4. Text directly in a division, before a paragraph.
+    <p>5. A paragraph inside the division.</p>
+    6. Text directly in the division, after the paragraph, with <em>emphasis</em> and a star
+    <img src="../images/star.svg" alt="star"/> inside.
+  </div>
+  <blockquote>
+    7. Text directly in a block quote, before its paragraph.
+    <p>8. The block quote's paragraph.</p>
+  </blockquote>
+  <h2 id="stray">Stray characters</h2>
+  &gt; 9. Text directly after a heading, starting with a stray character like a leftover
+  from a conversion tool.
+  <p>Text inside <span>plain spans without style</span> reads like the text around it,
+  and <font color="#d65240">unknown tags</font> keep their text.</p>
+</body>
+</html>

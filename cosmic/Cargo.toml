@@ -110,6 +110,8 @@ features = [
 # cosmic-theme = { path = "../libcosmic/cosmic-theme" }
 
 [dev-dependencies]
+read-flow-fixtures = { path = "../features/fixtures" }
+cosmic-markdown = { path = "../cosmic-markdown" }
 assert4rs.workspace = true
 # Only for BDD tests: build an in-process router to verify `/ca.pem` (see
 # `bdd/cosmic_driver.rs`'s `admin.local_ca` scenario support).

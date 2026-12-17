@@ -1378,10 +1378,14 @@ dependencies = [
 name = "cosmic-epub"
 version = "0.7.1"
 dependencies = [
+ "cosmic-text",
  "epub",
  "futures",
+ "iced_accessibility",
  "image",
  "libcosmic",
+ "read-flow-fixtures",
+ "rstest",
  "tracing",
 ]
 
@@ -1394,6 +1398,7 @@ dependencies = [
  "i18n-embed-fl",
  "libcosmic",
  "open",
+ "read-flow-fixtures",
  "read-flow-widgets",
  "rfd",
  "rust-embed",
@@ -1457,6 +1462,45 @@ dependencies = [
  "tracing",
  "which",
  "zbus 6.5.0",
+]
+
+[[package]]
+name = "cosmic-markdown"
+version = "0.7.1"
+dependencies = [
+ "cosmic-epub",
+ "cosmic-golden",
+ "cosmic-text",
+ "epub",
+ "libcosmic",
+ "markdown",
+ "mermaid-rs-renderer",
+ "tokio",
+]
+
+[[package]]
+name = "cosmic-markdown-reader"
+version = "0.7.1"
+dependencies = [
+ "cosmic-epub",
+ "cosmic-golden",
+ "cosmic-markdown",
+ "epub",
+ "i18n-embed",
+ "i18n-embed-fl",
+ "libcosmic",
+ "open",
+ "percent-encoding",
+ "read-flow-widgets",
+ "reqwest",
+ "rfd",
+ "rust-embed",
+ "sha2 0.11.1",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
 ]
 
 [[package]]
@@ -2339,6 +2383,7 @@ dependencies = [
  "html5ever",
  "image",
  "quick-xml 0.42.0",
+ "read-flow-fixtures",
  "regex",
  "rstest",
  "serde",
@@ -4338,6 +4383,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "json5"
+version = "1.3.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c1d229cedc4e210dd2e2a6cdc59e36ce28e7338fb69367d0d2566e26de7d599"
+dependencies = [
+ "serde",
+ "ucd-trie",
+]
+
+[[package]]
 name = "jsonwebtoken"
 version = "11.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4732,6 +4787,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "markdown"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a5cab8f2cadc416a82d2e783a1946388b31654d391d1c7d92cc1f03e295b1deb"
+dependencies = [
+ "unicode-id",
+]
+
+[[package]]
 name = "markup5ever"
 version = "0.40.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4798,6 +4862,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
 dependencies = [
  "autocfg",
+]
+
+[[package]]
+name = "mermaid-rs-renderer"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6cb5b469222ce6b9896edf0a969cf68464f5a028ef394fd6643f00bd943df117"
+dependencies = [
+ "anyhow",
+ "fontdb",
+ "json5",
+ "once_cell",
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "ttf-parser",
 ]
 
 [[package]]
@@ -6309,6 +6390,7 @@ dependencies = [
  "clap",
  "cosmic-epub",
  "cosmic-golden",
+ "cosmic-markdown",
  "cosmic-text",
  "cucumber",
  "epub",
@@ -6324,6 +6406,7 @@ dependencies = [
  "provider",
  "rand 0.10.4",
  "read-flow-core",
+ "read-flow-fixtures",
  "read-flow-widgets",
  "regex",
  "reqwest",
@@ -6403,6 +6486,13 @@ dependencies = [
  "xz2",
  "zip",
  "zstd",
+]
+
+[[package]]
+name = "read-flow-fixtures"
+version = "0.7.1"
+dependencies = [
+ "zip",
 ]
 
 [[package]]
@@ -6543,6 +6633,7 @@ checksum = "16a1cfa75cc186dd73d5818e510e042e40927bccc9c236b061cea97e1eb08029"
 dependencies = [
  "base64 0.23.1",
  "bytes",
+ "futures-channel",
  "futures-core",
  "futures-util",
  "http",
@@ -8565,6 +8656,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
+name = "ucd-trie"
+version = "0.1.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f20bdbfc9915686faa18fb5bbe8b4552778505defbf9f12289beefbc44092a6"
+
+[[package]]
 name = "uds_windows"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8626,6 +8723,12 @@ name = "unicode-ccc"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce61d488bcdc9bc8b5d1772c404828b17fc481c0a582b5581e95fb233aef503e"
+
+[[package]]
+name = "unicode-id"
+version = "0.3.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65dd75ab2d9d379dbe86d4059e91d8b5a6e7054865eaba1ddbfc7a817ff96392"
 
 [[package]]
 name = "unicode-ident"

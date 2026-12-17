@@ -1085,8 +1085,7 @@ async fn nested_containers_split_without_losing_text() {
     }
 }
 
-/// A block quote holding a block quote whose first paragraph is taller than a
-/// page, then a table taller than a page, which cannot be split.
+/// A block quote holding a nested paragraph and a table taller than a page.
 fn oversized_children_chapter() -> String {
     let rows: String = (0..60)
         .map(|i| format!("<tr><td>{i}</td><td>{}</td></tr>", prose(i, 2)))
@@ -1125,12 +1124,14 @@ async fn oversized_container_children_are_placed_alone() {
                     )
                 })
         };
-        // The nested block quote's first paragraph, then the table, each
-        // overflow a page on their own.
-        let alone = [
-            (page_of(cut(1, 0)), cut(1, 1)),
-            (page_of(cut(2, 0)), cut(3, 0)),
-        ];
+        // The nested paragraph can split; the oversized table is placed alone.
+        assert!(
+            layout
+                .pages
+                .iter()
+                .any(|p| p.start == 1 && p.start_cut.child == 1 && p.start_cut.char_offset > 0)
+        );
+        let alone = [(page_of(cut(2, 0)), cut(3, 0))];
         for (page, end_cut) in alone {
             let range = &layout.pages[page];
             assert_eq!(
@@ -1311,14 +1312,12 @@ fn table_rows(viewer: &EpubViewer) -> Vec<Vec<epub::TableCell>> {
 /// Height of row `index` of table `rows` below a light divider, as a page
 /// of the active chapter draws it.
 fn table_row_height(viewer: &EpubViewer, rows: &[Vec<epub::TableCell>], index: usize) -> f32 {
-    let width = viewer.pagination_cache[&viewer.active_chapter].page_width;
+    let layout = &viewer.pagination_cache[&viewer.active_chapter];
+    let width = layout.page_width;
+    let ctx =
+        viewer.page_render_context(&viewer.chapters[viewer.active_chapter], layout.page_height);
     viewer.measurer.borrow_mut().height(
-        super::render::render_table_row(
-            &rows[index],
-            super::render::TableDivider::Light,
-            FONT_SIZE,
-            font::Family::Serif,
-        ),
+        super::render::render_table_row(&rows[index], super::render::TableDivider::Light, &ctx),
         width,
     )
 }

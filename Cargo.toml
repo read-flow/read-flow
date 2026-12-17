@@ -3,8 +3,11 @@ members = [
     "core",
     "cosmic",
     "cosmic-epub",
+    "cosmic-markdown",
+    "markdown-reader",
     "epub",
     "epub-reader",
+    "features/fixtures",
     "provider",
     "widgets",
 ]

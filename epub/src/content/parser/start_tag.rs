@@ -11,6 +11,7 @@ use super::util::parse_viewbox_str;
 use super::util::style_for_tag;
 use crate::content::block::BlockStyle;
 use crate::content::block::ContentBlock;
+use crate::content::block::InlineImage;
 use crate::content::block::InlineStyle;
 use crate::content::block::TextSpan;
 use crate::content::resolve::base_dir;
@@ -57,10 +58,28 @@ fn handle_start_tag_inner(
         return;
     }
 
+    // Text loose in a container before a block is a paragraph of its own,
+    // drawn before that block.
+    if starts_block(tag_name)
+        && let Some(parent) = state.stack.last_mut()
+        && is_block_container(parent)
+    {
+        parent.flush_text_block();
+    }
+
     if tag_name == "br" {
         state.count_element_child();
         if let Some(entry) = state.stack.last_mut() {
             entry.text.push('\n');
+            if state.capture_origins {
+                entry
+                    .text_origins
+                    .push(crate::content::block::TextOrigin::Synthetic {
+                        element: state.element_event,
+                        kind: 0,
+                        ordinal: 0,
+                    });
+            }
         }
         return;
     }
@@ -79,6 +98,22 @@ fn handle_start_tag_inner(
     if tag_name == "img" {
         state.count_element_child();
         handle_img(state, attrs);
+        return;
+    }
+
+    if tag_name == "input" {
+        state.count_element_child();
+        if find_attr(attrs, "type").as_deref() == Some("checkbox")
+            && let Some(entry) = state.stack.last_mut()
+        {
+            entry
+                .text
+                .push_str(if find_attr(attrs, "checked").is_some() {
+                    "☑ "
+                } else {
+                    "☐ "
+                });
+        }
         return;
     }
 
@@ -169,7 +204,19 @@ fn handle_start_tag_inner(
     }
 
     // Generic block-level element: build a new stack entry
-    let mut entry = StackEntry::new(tag_name);
+    let mut entry = if tag_name == "span" && state.base_href.is_none() {
+        let parent = state.stack.last();
+        let mut entry = StackEntry::new_with_style(
+            tag_name,
+            parent.map(|p| p.inline_style.clone()).unwrap_or_default(),
+            parent.and_then(|p| p.link.clone()),
+        );
+        entry.span_color = parent.and_then(|p| p.span_color);
+        entry.span_font_size_em = parent.and_then(|p| p.span_font_size_em);
+        entry
+    } else {
+        StackEntry::new(tag_name)
+    };
 
     entry.element_id = find_attr(attrs, "id");
 
@@ -197,29 +244,116 @@ fn handle_start_tag_inner(
     state.push_element(entry);
 }
 
+/// Whether `entry` is a block container, such as `body`, `div` or
+/// `blockquote`: one whose children are blocks, with any text loose in it
+/// drawn as paragraphs between them.
+fn is_block_container(entry: &StackEntry) -> bool {
+    matches!(classify(&entry.tag), TagClass::AnchorContainer)
+        || matches!(
+            entry.tag.as_str(),
+            "root" | "body" | "html" | "blockquote" | "figure" | "aside"
+        )
+}
+
+/// Whether `tag` starts a block, so text before it in a block container ends
+/// a paragraph there.
+fn starts_block(tag: &str) -> bool {
+    matches!(classify(tag), TagClass::AnchorContainer)
+        || matches!(
+            tag,
+            "p" | "h1"
+                | "h2"
+                | "h3"
+                | "h4"
+                | "h5"
+                | "h6"
+                | "ul"
+                | "ol"
+                | "dl"
+                | "pre"
+                | "blockquote"
+                | "table"
+                | "figure"
+                | "aside"
+                | "hr"
+                | "svg"
+                | "address"
+                | "center"
+        )
+}
+
+/// Whether an image opening in `parent` is a block of its own: `parent` is a
+/// block container with no text waiting for the image to join.
+fn starts_block_image(parent: Option<&StackEntry>) -> bool {
+    parent.is_some_and(|entry| {
+        is_block_container(entry) && entry.text.trim().is_empty() && entry.spans.is_empty()
+    })
+}
+
 fn handle_img(state: &mut SinkState, attrs: &[html5ever::Attribute]) {
     let src = find_attr(attrs, "src");
     let alt = find_attr(attrs, "alt").unwrap_or_default();
 
     if let Some(src) = src {
-        let base = base_dir(&state.base_href);
-        let resolved = resolve_href(base, &src);
+        let resolved = state
+            .base_href
+            .as_deref()
+            .map_or_else(|| src.clone(), |href| resolve_href(base_dir(href), &src));
         let media_type = guess_media_type(&resolved);
+
+        if !state.legacy_markdown_images && !starts_block_image(state.stack.last()) {
+            let id = state.image_counter;
+            state.image_counter += 1;
+            if let Some(entry) = state.stack.last_mut() {
+                entry.flush_text();
+                entry.spans.push(TextSpan {
+                    origins: if state.capture_origins {
+                        vec![crate::content::block::TextOrigin::Image { occurrence: id }]
+                    } else {
+                        Vec::new()
+                    },
+                    image: Some(InlineImage {
+                        id,
+                        alt: alt.clone(),
+                        data: None,
+                        media_type: None,
+                        natural_width: 0,
+                        natural_height: 0,
+                    }),
+                    text: "\u{fffc}".into(),
+                    style: entry.inline_style.clone(),
+                    link: entry.link.clone(),
+                    color: entry.span_color,
+                    font_size_em: entry.span_font_size_em,
+                });
+            }
+            state.pending_images.push((
+                id,
+                PendingImage {
+                    resolved_path: resolved,
+                    alt,
+                },
+            ));
+            return;
+        }
 
         // Insert a placeholder block and record it for later resolution
         let id = state.image_counter;
         state.image_counter += 1;
+        // The placeholder carries an internal id until resolution, so equal
+        // alt text on different images cannot associate them with the wrong URL.
+        let placeholder_alt = format!("\0{id}");
 
         let placeholder = if media_type == "image/svg+xml" {
             ContentBlock::Svg {
-                alt: alt.clone(),
+                alt: placeholder_alt.clone(),
                 content: String::new(), // Will be loaded during resolution
                 style: BlockStyle::default(),
                 aspect_ratio: None, // Set during resolution
             }
         } else {
             ContentBlock::Image {
-                alt: alt.clone(),
+                alt: placeholder_alt,
                 data: Vec::new(),
                 media_type,
                 natural_width: 0, // Set during resolution
@@ -228,6 +362,9 @@ fn handle_img(state: &mut SinkState, attrs: &[html5ever::Attribute]) {
         };
 
         if let Some(entry) = state.stack.last_mut() {
+            if state.base_href.is_none() {
+                entry.flush_text_block();
+            }
             entry.children.push(placeholder);
             entry.children_paths.push(vec![]);
         }
@@ -244,6 +381,8 @@ fn handle_img(state: &mut SinkState, attrs: &[html5ever::Attribute]) {
         entry.children.push(ContentBlock::Paragraph {
             text: format!("[{alt}]"),
             spans: vec![TextSpan {
+                origins: Vec::new(),
+                image: None,
                 text: format!("[{alt}]"),
                 style: InlineStyle::default(),
                 link: None,
@@ -332,6 +471,16 @@ fn handle_anchor(state: &mut SinkState, attrs: &[html5ever::Attribute]) {
 }
 
 fn handle_inline_tag(state: &mut SinkState, tag_name: &str, attrs: &[html5ever::Attribute]) {
+    if tag_name == "code"
+        && let Some(parent) = state.stack.last_mut()
+        && parent.tag == "pre"
+    {
+        parent.code_language = find_attr(attrs, "class").and_then(|classes| {
+            classes
+                .split_whitespace()
+                .find_map(|class| class.strip_prefix("language-").map(str::to_owned))
+        });
+    }
     // Flush any accumulated text on the parent before entering the styled scope
     if let Some(parent) = state.stack.last_mut() {
         parent.flush_text();

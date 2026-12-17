@@ -21,4 +21,5 @@ tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["std", "fmt", "json", "env-filter", "ansi"] }
 
 [dev-dependencies]
+read-flow-fixtures = { path = "../features/fixtures" }
 tempfile.workspace = true

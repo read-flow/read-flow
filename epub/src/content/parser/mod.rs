@@ -41,6 +41,7 @@ impl TokenSink for ContentSink {
                 ..
             }) => {
                 let tag_name = name.as_ref();
+                state.element_event += 1;
                 start_tag::handle_start_tag(&mut state, tag_name, attrs, self_closing);
             }
 
@@ -73,6 +74,9 @@ impl TokenSink for ContentSink {
                 if state.skip_depth > 0 {
                     return TokenSinkResult::Continue;
                 }
+                let event = state.text_event;
+                state.text_event += 1;
+                let capture_origins = state.capture_origins;
                 let in_pre = in_preformatted(&state.stack);
                 let in_svg = state.stack.iter().any(|e| e.tag == "svg");
                 if let Some(entry) = state.stack.last_mut() {
@@ -84,6 +88,14 @@ impl TokenSink for ContentSink {
                         }
                     } else if in_pre {
                         entry.text.push_str(&text);
+                        if capture_origins {
+                            entry.text_origins.extend(text.chars().enumerate().map(
+                                |(scalar, _)| crate::content::block::TextOrigin::Text {
+                                    event,
+                                    scalar,
+                                },
+                            ));
+                        }
                     } else {
                         // Check whether the accumulated content (text buffer or last span)
                         // already ends with a space to avoid doubling.
@@ -92,9 +104,21 @@ impl TokenSink for ContentSink {
                         } else {
                             entry.spans.last().is_some_and(|s| s.text.ends_with(' '))
                         };
-                        let normalized =
-                            util::normalize_html_whitespace(&text, prev_ends_with_space);
-                        entry.text.push_str(&normalized);
+                        if capture_origins {
+                            let (normalized, origins) =
+                                util::normalize_html_whitespace_with_origins(
+                                    &text,
+                                    prev_ends_with_space,
+                                    event,
+                                );
+                            entry.text.push_str(&normalized);
+                            entry.text_origins.extend(origins);
+                        } else {
+                            entry.text.push_str(&util::normalize_html_whitespace(
+                                &text,
+                                prev_ends_with_space,
+                            ));
+                        }
                     }
                 }
             }
@@ -110,30 +134,198 @@ impl TokenSink for ContentSink {
     }
 }
 
+/// Tallest natural height, in pixels, of an image an EPUB paragraph keeps
+/// inline with its text; a taller one is drawn as a block between the text
+/// before and after it.
+pub const LARGE_INLINE_IMAGE_HEIGHT: u32 = 64;
+
 /// Tokenize `xhtml`, resolve images, and return `(blocks, paths)`.
 /// All other public parse functions delegate here.
 fn run_parser<F>(
     xhtml: &[u8],
-    chapter_href: &str,
+    chapter_href: Option<&str>,
     stylesheet: &StyleSheet,
     resolve_image: &mut F,
-) -> (Vec<ContentBlock>, Vec<Vec<u32>>)
+    legacy_markdown_images: bool,
+    capture_origins: bool,
+) -> (Vec<ContentBlock>, Vec<Vec<u32>>, Vec<(Vec<usize>, usize)>)
 where
     F: FnMut(&str) -> Option<(Vec<u8>, String)>,
 {
     let html_str = String::from_utf8_lossy(xhtml);
-    let sink = ContentSink::new(chapter_href, stylesheet.clone());
+    let sink = ContentSink::new(
+        chapter_href,
+        stylesheet.clone(),
+        legacy_markdown_images,
+        capture_origins,
+    );
     let tokenizer = Tokenizer::new(sink, TokenizerOpts::default());
     let buf = BufferQueue::default();
     buf.push_back(html5ever::tendril::StrTendril::from(html_str.as_ref()));
     let _ = tokenizer.feed(&buf);
     tokenizer.end();
     let (mut blocks, mut paths, pending_images) = tokenizer.sink.into_blocks_and_pending();
+    let image_origins = if capture_origins {
+        legacy_image_origins(&blocks)
+    } else {
+        Vec::new()
+    };
     if !pending_images.is_empty() {
         resolve_images(&mut blocks, &pending_images, resolve_image);
     }
     paths.resize(blocks.len(), vec![]);
-    (blocks, paths)
+    if chapter_href.is_some() {
+        (blocks, paths) = split_large_inline_images(blocks, paths);
+    }
+    (blocks, paths, image_origins)
+}
+
+/// Split each paragraph of `blocks` around its inline images taller than
+/// [`LARGE_INLINE_IMAGE_HEIGHT`], which become block images between the text
+/// before and after them. Every part keeps the paragraph's path in `paths`.
+fn split_large_inline_images(
+    blocks: Vec<ContentBlock>,
+    paths: Vec<Vec<u32>>,
+) -> (Vec<ContentBlock>, Vec<Vec<u32>>) {
+    blocks
+        .into_iter()
+        .zip(paths)
+        .flat_map(|(block, path)| {
+            let parts = split_block(block);
+            let count = parts.len();
+            parts.into_iter().zip(std::iter::repeat_n(path, count))
+        })
+        .unzip()
+}
+
+/// `block` with its paragraphs, also those nested in containers, split around
+/// their large inline images.
+fn split_block(block: ContentBlock) -> Vec<ContentBlock> {
+    let split_all =
+        |blocks: Vec<ContentBlock>| blocks.into_iter().flat_map(split_block).collect::<Vec<_>>();
+    match block {
+        ContentBlock::Paragraph { text, spans, style } => {
+            if !spans.iter().any(is_large_inline_image) {
+                return vec![ContentBlock::Paragraph { text, spans, style }];
+            }
+            let mut parts = Vec::new();
+            let mut run = Vec::new();
+            for span in spans {
+                if is_large_inline_image(&span) {
+                    parts.extend(paragraph_from_spans(std::mem::take(&mut run), &style));
+                    parts.extend(block_image(span));
+                } else {
+                    run.push(span);
+                }
+            }
+            parts.extend(paragraph_from_spans(run, &style));
+            parts
+        }
+        ContentBlock::BlockQuote { children } => vec![ContentBlock::BlockQuote {
+            children: split_all(children),
+        }],
+        ContentBlock::Figure {
+            blocks,
+            caption,
+            caption_text,
+        } => vec![ContentBlock::Figure {
+            blocks: split_all(blocks),
+            caption,
+            caption_text,
+        }],
+        ContentBlock::Footnote { id, blocks } => vec![ContentBlock::Footnote {
+            id,
+            blocks: split_all(blocks),
+        }],
+        other => vec![other],
+    }
+}
+
+fn is_large_inline_image(span: &TextSpan) -> bool {
+    span.image.as_ref().is_some_and(|image| {
+        image.data.is_some() && image.natural_height > LARGE_INLINE_IMAGE_HEIGHT
+    })
+}
+
+/// A paragraph of `spans` without the whitespace at its ends; `None` when no
+/// text remains. EPUB spans carry no origins, so trimming keeps them in step.
+fn paragraph_from_spans(mut spans: Vec<TextSpan>, style: &BlockStyle) -> Option<ContentBlock> {
+    if let Some(first) = spans.first_mut() {
+        first.text = first.text.trim_start().to_owned();
+    }
+    if let Some(last) = spans.last_mut() {
+        last.text = last.text.trim_end().to_owned();
+    }
+    spans.retain(|span| !span.text.is_empty());
+    let text: String = spans.iter().map(|span| span.text.as_str()).collect();
+    (!text.is_empty()).then(|| ContentBlock::Paragraph {
+        text,
+        spans,
+        style: style.clone(),
+    })
+}
+
+/// The block image an inline image `span` draws, linked when the span is.
+fn block_image(span: TextSpan) -> Option<ContentBlock> {
+    let image = span.image?;
+    let data = image.data?;
+    let block = if image.media_type.as_deref() == Some("image/svg+xml") {
+        let content = String::from_utf8_lossy(&data).into_owned();
+        ContentBlock::Svg {
+            alt: image.alt,
+            aspect_ratio: parse_viewbox_aspect_ratio(&content),
+            content,
+            style: BlockStyle::default(),
+        }
+    } else {
+        ContentBlock::Image {
+            alt: image.alt,
+            data: data.to_vec(),
+            media_type: image.media_type.unwrap_or_default(),
+            natural_width: image.natural_width,
+            natural_height: image.natural_height,
+        }
+    };
+    Some(match span.link {
+        Some(href) => ContentBlock::LinkedImage {
+            href,
+            image: Box::new(block),
+        },
+        None => block,
+    })
+}
+
+fn legacy_image_origins(blocks: &[ContentBlock]) -> Vec<(Vec<usize>, usize)> {
+    fn walk(blocks: &[ContentBlock], path: &mut Vec<usize>, result: &mut Vec<(Vec<usize>, usize)>) {
+        for (index, block) in blocks.iter().enumerate() {
+            path.push(index);
+            let mut item = block;
+            while let ContentBlock::LinkedImage { image, .. } = item {
+                item = image;
+            }
+            match item {
+                ContentBlock::Paragraph { spans, .. }
+                    if spans.len() == 1 && spans[0].image.is_some() =>
+                {
+                    result.push((path.clone(), spans[0].image.as_ref().unwrap().id));
+                }
+                ContentBlock::Image { alt, .. } | ContentBlock::Svg { alt, .. } => {
+                    if let Some(id) = alt.strip_prefix('\0').and_then(|id| id.parse().ok()) {
+                        result.push((path.clone(), id));
+                    }
+                }
+                ContentBlock::BlockQuote { children } => walk(children, path, result),
+                ContentBlock::Figure { blocks, .. } | ContentBlock::Footnote { blocks, .. } => {
+                    walk(blocks, path, result)
+                }
+                _ => {}
+            }
+            path.pop();
+        }
+    }
+    let mut result = Vec::new();
+    walk(blocks, &mut Vec::new(), &mut result);
+    result
 }
 
 /// Parse XHTML content into structured content blocks.
@@ -153,7 +345,66 @@ pub fn parse_xhtml<F>(
 where
     F: FnMut(&str) -> Option<(Vec<u8>, String)>,
 {
-    run_parser(xhtml, chapter_href, stylesheet, resolve_image).0
+    run_parser(
+        xhtml,
+        Some(chapter_href),
+        stylesheet,
+        resolve_image,
+        false,
+        false,
+    )
+    .0
+}
+
+/// Parse HTML while leaving image locations unchanged for the host to resolve.
+pub fn parse_html_with_image_resolver<F>(html: &[u8], resolve_image: &mut F) -> Vec<ContentBlock>
+where
+    F: FnMut(&str) -> Option<(Vec<u8>, String)>,
+{
+    run_parser(
+        html,
+        None,
+        &StyleSheet::empty(),
+        resolve_image,
+        false,
+        false,
+    )
+    .0
+}
+
+/// Parse Markdown HTML with scalar provenance for position migration.
+pub fn parse_markdown_html_with_origins<F>(
+    html: &[u8],
+    resolve_image: &mut F,
+) -> (Vec<ContentBlock>, Vec<(Vec<usize>, usize)>)
+where
+    F: FnMut(&str) -> Option<(Vec<u8>, String)>,
+{
+    let (blocks, _, origins) =
+        run_parser(html, None, &StyleSheet::empty(), resolve_image, false, true);
+    (blocks, origins)
+}
+
+/// Parse Markdown-generated HTML using the legacy block-image representation.
+/// This is intended for migrating positions saved before inline images.
+pub fn parse_legacy_markdown_html<F>(html: &[u8], resolve_image: &mut F) -> Vec<ContentBlock>
+where
+    F: FnMut(&str) -> Option<(Vec<u8>, String)>,
+{
+    run_parser(html, None, &StyleSheet::empty(), resolve_image, true, false).0
+}
+
+/// Parse legacy Markdown HTML and retain paths to image occurrences before resolution.
+pub fn parse_legacy_markdown_html_with_image_origins<F>(
+    html: &[u8],
+    resolve_image: &mut F,
+) -> (Vec<ContentBlock>, Vec<(Vec<usize>, usize)>)
+where
+    F: FnMut(&str) -> Option<(Vec<u8>, String)>,
+{
+    let (blocks, _, origins) =
+        run_parser(html, None, &StyleSheet::empty(), resolve_image, true, true);
+    (blocks, origins)
 }
 
 /// Like [`parse_xhtml`] but also returns a parallel vector of DOM node paths,
@@ -172,7 +423,15 @@ pub fn parse_xhtml_with_paths<F>(
 where
     F: FnMut(&str) -> Option<(Vec<u8>, String)>,
 {
-    run_parser(xhtml, chapter_href, stylesheet, resolve_image)
+    let (blocks, paths, _) = run_parser(
+        xhtml,
+        Some(chapter_href),
+        stylesheet,
+        resolve_image,
+        false,
+        false,
+    );
+    (blocks, paths)
 }
 
 /// Resolve embedded image references in SVG content by converting xlink:href to data URIs.
@@ -229,8 +488,82 @@ fn decode_image_dimensions(data: &[u8]) -> (u32, u32) {
         .unwrap_or((0, 0))
 }
 
+/// Extract intrinsic SVG dimensions, falling back to its viewBox.
+fn svg_image_dimensions(data: &[u8]) -> (u32, u32) {
+    use quick_xml::events::Event;
+    fn dimension(value: &str) -> Option<u32> {
+        let value = value.trim();
+        let (number, scale) = [
+            ("px", 1.0),
+            ("in", 96.0),
+            ("cm", 96.0 / 2.54),
+            ("mm", 96.0 / 25.4),
+            ("pt", 96.0 / 72.0),
+            ("pc", 16.0),
+            ("q", 96.0 / 101.6),
+        ]
+        .into_iter()
+        .find_map(|(unit, scale)| value.strip_suffix(unit).map(|number| (number, scale)))
+        .unwrap_or((value, 1.0));
+        let pixels = number.trim().parse::<f32>().ok()? * scale;
+        (pixels.is_finite() && pixels > 0.0).then(|| pixels.round().max(1.0) as u32)
+    }
+    let mut reader = quick_xml::Reader::from_reader(data);
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(element) | Event::Empty(element))
+                if element.local_name().as_ref() == "svg" =>
+            {
+                let mut width = None;
+                let mut height = None;
+                let mut viewbox = None;
+                for attr in element.attributes().flatten() {
+                    let value = attr.value;
+                    match attr.key.as_ref() {
+                        "width" => width = dimension(&value),
+                        "height" => height = dimension(&value),
+                        "viewBox" => {
+                            let values: Vec<f32> = value
+                                .split(|c: char| c.is_ascii_whitespace() || c == ',')
+                                .filter(|v| !v.is_empty())
+                                .filter_map(|v| v.parse().ok())
+                                .collect();
+                            if values.len() == 4
+                                && values[2].is_finite()
+                                && values[3].is_finite()
+                                && values[2] > 0.0
+                                && values[3] > 0.0
+                            {
+                                viewbox = Some((values[2], values[3]));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                return match (width, height, viewbox) {
+                    (Some(w), Some(h), _) => (w, h),
+                    (Some(w), None, Some((vw, vh))) => (
+                        w,
+                        ((w as f64 * f64::from(vh) / f64::from(vw)).round() as u32).max(1),
+                    ),
+                    (None, Some(h), Some((vw, vh))) => (
+                        ((h as f64 * f64::from(vw) / f64::from(vh)).round() as u32).max(1),
+                        h,
+                    ),
+                    (None, None, Some((w, h))) => {
+                        ((w.round() as u32).max(1), (h.round() as u32).max(1))
+                    }
+                    (width, height, None) => (width.unwrap_or(300), height.unwrap_or(150)),
+                };
+            }
+            Ok(Event::Eof) | Err(_) => return (0, 0),
+            _ => {}
+        }
+    }
+}
+
 /// Search an SVG source string for a `viewBox` attribute and return the width/height ratio.
-fn parse_viewbox_aspect_ratio(svg: &str) -> Option<f32> {
+pub fn parse_viewbox_aspect_ratio(svg: &str) -> Option<f32> {
     let idx = svg.find("viewBox")?;
     let rest = svg[idx + "viewBox".len()..]
         .trim_start()
@@ -252,6 +585,8 @@ fn alt_text_fallback(alt: &str) -> ContentBlock {
         let alt_text = format!("[{alt}]");
         ContentBlock::Paragraph {
             spans: vec![TextSpan {
+                origins: Vec::new(),
+                image: None,
                 text: alt_text.clone(),
                 style: InlineStyle::default(),
                 link: None,
@@ -274,8 +609,80 @@ fn resolve_images<F>(
 ) where
     F: FnMut(&str) -> Option<(Vec<u8>, String)>,
 {
+    fn resolve_spans<F>(
+        spans: &mut [TextSpan],
+        pending: &[(usize, PendingImage)],
+        resolve_image: &mut F,
+    ) where
+        F: FnMut(&str) -> Option<(Vec<u8>, String)>,
+    {
+        for span in spans {
+            if let Some(image) = &mut span.image
+                && let Some((_, pending)) = pending.iter().find(|(id, _)| *id == image.id)
+                && let Some((data, media_type)) = resolve_image(&pending.resolved_path)
+            {
+                (image.natural_width, image.natural_height) = if media_type == "image/svg+xml" {
+                    svg_image_dimensions(&data)
+                } else {
+                    decode_image_dimensions(&data)
+                };
+                image.data = Some(data.into());
+                image.media_type = Some(media_type);
+            }
+        }
+    }
     for block in blocks.iter_mut() {
+        // A paragraph containing only an image remains a block image, retaining
+        // the existing reader behavior for standalone Markdown images.
+        if let ContentBlock::Paragraph { spans, .. } = &*block
+            && spans.len() == 1
+            && let Some(image) = &spans[0].image
+            && let Some((_, pending_image)) = pending.iter().find(|(id, _)| *id == image.id)
+        {
+            let alt = format!("\0{}", image.id);
+            let media_type =
+                crate::content::resolve::guess_media_type(&pending_image.resolved_path);
+            let image_block = if media_type == "image/svg+xml" {
+                ContentBlock::Svg {
+                    alt,
+                    content: String::new(),
+                    style: BlockStyle::default(),
+                    aspect_ratio: None,
+                }
+            } else {
+                ContentBlock::Image {
+                    alt,
+                    data: Vec::new(),
+                    media_type,
+                    natural_width: 0,
+                    natural_height: 0,
+                }
+            };
+            *block = if let Some(href) = &spans[0].link {
+                ContentBlock::LinkedImage {
+                    href: href.clone(),
+                    image: Box::new(image_block),
+                }
+            } else {
+                image_block
+            };
+        }
         match block {
+            ContentBlock::Paragraph { spans, .. }
+            | ContentBlock::Heading { spans, .. }
+            | ContentBlock::Preformatted { spans, .. } => {
+                resolve_spans(spans, pending, resolve_image)
+            }
+            ContentBlock::UnorderedList { items } | ContentBlock::OrderedList { items, .. } => {
+                for item in items {
+                    resolve_spans(&mut item.spans, pending, resolve_image);
+                }
+            }
+            ContentBlock::Table { rows } => {
+                for cell in rows.iter_mut().flatten() {
+                    resolve_spans(&mut cell.spans, pending, resolve_image);
+                }
+            }
             ContentBlock::Image {
                 alt,
                 data,
@@ -284,8 +691,19 @@ fn resolve_images<F>(
                 natural_height,
             } if data.is_empty() => {
                 // This is a placeholder — find matching pending image
-                if let Some((_, img)) = pending.iter().find(|(_, img)| img.alt == *alt) {
+                if let Some((_, img)) = pending.iter().find(|(id, _)| *alt == format!("\0{id}")) {
+                    *alt = img.alt.clone();
                     if let Some((resolved_data, resolved_mt)) = resolve_image(&img.resolved_path) {
+                        if resolved_mt == "image/svg+xml" {
+                            let svg = String::from_utf8_lossy(&resolved_data).into_owned();
+                            *block = ContentBlock::Svg {
+                                alt: img.alt.clone(),
+                                aspect_ratio: parse_viewbox_aspect_ratio(&svg),
+                                content: svg,
+                                style: BlockStyle::default(),
+                            };
+                            continue;
+                        }
                         (*natural_width, *natural_height) = decode_image_dimensions(&resolved_data);
                         *data = resolved_data;
                         *media_type = resolved_mt;
@@ -301,14 +719,23 @@ fn resolve_images<F>(
                 ..
             } if content.is_empty() => {
                 // This is a placeholder SVG from img tag - find matching pending image
-                if let Some((_, img)) = pending.iter().find(|(_, img)| img.alt == *alt) {
+                if let Some((_, img)) = pending.iter().find(|(id, _)| *alt == format!("\0{id}")) {
+                    *alt = img.alt.clone();
                     if let Some((resolved_data, resolved_mt)) = resolve_image(&img.resolved_path) {
                         if resolved_mt == "image/svg+xml" {
                             let svg_str = String::from_utf8_lossy(&resolved_data).into_owned();
                             *aspect_ratio = parse_viewbox_aspect_ratio(&svg_str);
                             *content = svg_str;
                         } else {
-                            *block = alt_text_fallback(alt);
+                            let (natural_width, natural_height) =
+                                decode_image_dimensions(&resolved_data);
+                            *block = ContentBlock::Image {
+                                alt: img.alt.clone(),
+                                data: resolved_data,
+                                media_type: resolved_mt,
+                                natural_width,
+                                natural_height,
+                            };
                         }
                     } else {
                         *block = alt_text_fallback(alt);
@@ -318,7 +745,13 @@ fn resolve_images<F>(
             ContentBlock::BlockQuote { children } => {
                 resolve_images(children, pending, resolve_image);
             }
-            ContentBlock::Figure { blocks, .. } => {
+            ContentBlock::LinkedImage { image, .. } => {
+                resolve_images(std::slice::from_mut(image.as_mut()), pending, resolve_image);
+            }
+            ContentBlock::Figure {
+                blocks, caption, ..
+            } => {
+                resolve_spans(caption, pending, resolve_image);
                 resolve_images(blocks, pending, resolve_image);
             }
             ContentBlock::Footnote { blocks, .. } => {
@@ -340,6 +773,119 @@ mod tests {
     use super::*;
     use crate::TextAlign;
 
+    #[test]
+    fn html_images_remain_inline_in_all_text_containers() {
+        let html = br#"<h2>Before <img src='one' alt='first'> after</h2><p>A <a href='/target'><span><img src='two' alt='second'></span></a> B</p><ul><li>List <img src='one' alt='third'> end</li></ul><table><tr><td>Cell <img src='missing' alt='fourth'> end</td></tr></table>"#;
+        let blocks = parse_html_with_image_resolver(html, &mut |src| {
+            (src != "missing").then(|| (src.as_bytes().to_vec(), "image/png".into()))
+        });
+        let spans = match &blocks[0] {
+            ContentBlock::Heading { spans, .. } => spans,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            spans.iter().map(|s| s.text.as_str()).collect::<String>(),
+            "Before \u{fffc} after"
+        );
+        assert_eq!(spans[1].image.as_ref().unwrap().id, 0);
+        let spans = match &blocks[1] {
+            ContentBlock::Paragraph { spans, .. } => spans,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            spans.iter().map(|s| s.text.as_str()).collect::<String>(),
+            "A \u{fffc} B"
+        );
+        assert_eq!(spans[1].link.as_deref(), Some("/target"));
+        assert_eq!(
+            spans[1].image.as_ref().unwrap().data.as_deref(),
+            Some(b"two".as_slice())
+        );
+        let cloned = spans[1].clone();
+        assert!(std::sync::Arc::ptr_eq(
+            spans[1].image.as_ref().unwrap().data.as_ref().unwrap(),
+            cloned.image.as_ref().unwrap().data.as_ref().unwrap(),
+        ));
+        let items = match &blocks[2] {
+            ContentBlock::UnorderedList { items } => items,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            items[0]
+                .spans
+                .iter()
+                .find_map(|s| s.image.as_ref())
+                .unwrap()
+                .id,
+            2
+        );
+        let rows = match &blocks[3] {
+            ContentBlock::Table { rows } => rows,
+            other => panic!("{other:?}"),
+        };
+        let image = rows[0][0]
+            .spans
+            .iter()
+            .find_map(|s| s.image.as_ref())
+            .unwrap();
+        assert_eq!(
+            (image.id, image.alt.as_str(), image.data.as_ref()),
+            (3, "fourth", None)
+        );
+    }
+
+    #[test]
+    fn svg_dimensions_and_footnote_images_preserve_image_span() {
+        assert_eq!(
+            svg_image_dimensions(br#"<svg width="120px" viewBox="0 0 30 10"/>"#),
+            (120, 40)
+        );
+        assert_eq!(
+            svg_image_dimensions(br#"<svg viewBox="0,0,30,10"/>"#),
+            (30, 10)
+        );
+        assert_eq!(
+            svg_image_dimensions(br#"<svg width="1in" height="25.4mm"/>"#),
+            (96, 96)
+        );
+        assert_eq!(svg_image_dimensions(br#"<svg/>"#), (300, 150));
+        assert_eq!(
+            svg_image_dimensions(br#"<svg width="100" viewBox="0 0 .5 1"/>"#),
+            (100, 200)
+        );
+        let blocks = parse_html_with_image_resolver(br##"<p>X <a href="#user-content-fn-1"><img src="i.svg" alt="note"></a> Y</p><figure><figcaption>Caption <img src="i.svg" alt="icon"></figcaption></figure>"##, &mut |_| Some((br#"<svg viewBox="0 0 30 10"/>"#.to_vec(), "image/svg+xml".into())));
+        let ContentBlock::Paragraph { spans, .. } = &blocks[0] else {
+            panic!("{:?}", blocks[0])
+        };
+        let span = spans.iter().find(|s| s.image.is_some()).unwrap();
+        assert_eq!(span.text, "\u{fffc}");
+        assert_eq!(
+            (
+                span.image.as_ref().unwrap().natural_width,
+                span.image.as_ref().unwrap().natural_height
+            ),
+            (30, 10)
+        );
+        let figure = blocks
+            .iter()
+            .find_map(|block| {
+                if let ContentBlock::Figure { caption, .. } = block {
+                    Some(caption)
+                } else {
+                    None
+                }
+            })
+            .unwrap();
+        assert!(
+            figure
+                .iter()
+                .find_map(|span| span.image.as_ref())
+                .unwrap()
+                .data
+                .is_some()
+        );
+    }
+
     fn parse(html: &str) -> Vec<ContentBlock> {
         parse_xhtml(
             html.as_bytes(),
@@ -356,6 +902,25 @@ mod tests {
             &StyleSheet::empty(),
             &mut |_| None,
         )
+    }
+
+    #[test]
+    fn split_nested_lists_keep_distinct_paths() {
+        let (blocks, paths) = parse_with_paths(
+            "<html><body><ol><li>one<ul><li>nested</li></ul></li><li>two</li></ol></body></html>",
+        );
+        assert_eq!(blocks.len(), 3);
+        assert!(paths.iter().all(|path| !path.is_empty()));
+        assert_ne!(paths[0], paths[1]);
+        assert_ne!(paths[1], paths[2]);
+        assert_ne!(paths[0], paths[2]);
+        assert_eq!(
+            paths[0],
+            vec![0, 0],
+            "the first segment keeps the original list path"
+        );
+        assert_eq!(paths[1], vec![0, 0, 0, 0]);
+        assert_eq!(paths[2], vec![0, 0, 1]);
     }
 
     // ── Node-path / CFI tests ─────────────────────────────────────────────────
@@ -2159,5 +2724,156 @@ mod tests {
             }
             other => panic!("expected Paragraph for anchor, got {other:?}"),
         };
+    }
+
+    /// Parse one EPUB chapter body whose images are SVGs `size` pixels square.
+    fn parse_epub_body(body: &str, size: u32) -> (Vec<ContentBlock>, Vec<Vec<u32>>) {
+        let xhtml = format!("<html><head></head><body>{body}</body></html>");
+        let svg =
+            format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}"/>"#);
+        parse_xhtml_with_paths(
+            xhtml.as_bytes(),
+            "OEBPS/Text/chapter.xhtml",
+            &StyleSheet::empty(),
+            &mut |_| Some((svg.clone().into_bytes(), "image/svg+xml".into())),
+        )
+    }
+
+    fn paragraph_text(block: &ContentBlock) -> &str {
+        match block {
+            ContentBlock::Paragraph { text, .. } => text,
+            other => panic!("expected a paragraph, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn epub_images_stay_inline_within_paragraph_text() {
+        let (blocks, paths) = parse_epub_body(
+            r#"<p>A <img src="../Images/icon.svg" alt="icon"/> B</p>"#,
+            16,
+        );
+        assert_eq!(blocks.len(), 1, "{blocks:?}");
+        assert_eq!(paragraph_text(&blocks[0]), "A \u{fffc} B");
+        let ContentBlock::Paragraph { spans, .. } = &blocks[0] else {
+            unreachable!()
+        };
+        let image = spans
+            .iter()
+            .find_map(|span| span.image.as_ref())
+            .expect("inline image");
+        assert_eq!(image.alt, "icon");
+        assert_eq!((image.natural_width, image.natural_height), (16, 16));
+        assert!(image.data.is_some());
+        assert_eq!(paths, vec![vec![1, 0]]);
+    }
+
+    #[test]
+    fn epub_image_alone_in_a_paragraph_remains_a_block_image() {
+        let (blocks, paths) = parse_epub_body(
+            r#"<p>Text</p><p><img src="figure.svg" alt="figure"/></p>"#,
+            16,
+        );
+        assert!(
+            matches!(&blocks[1], ContentBlock::Svg { alt, .. } if alt == "figure"),
+            "{blocks:?}"
+        );
+        assert_eq!(paths[1], vec![1, 1]);
+    }
+
+    /// The text of `blocks` in reading order: paragraphs as their text, images
+    /// as their alt text in brackets, block quotes as their children.
+    fn reading_order(blocks: &[ContentBlock]) -> Vec<String> {
+        blocks
+            .iter()
+            .flat_map(|block| match block {
+                ContentBlock::BlockQuote { children } => reading_order(children),
+                ContentBlock::Paragraph { text, .. } => vec![text.clone()],
+                ContentBlock::Svg { alt, .. } => vec![format!("[{alt}]")],
+                other => vec![format!("{other:?}")],
+            })
+            .collect()
+    }
+
+    #[rstest::rstest]
+    #[case::body("<p>one</p><img src='i.svg' alt='image'/><p>two</p>")]
+    #[case::div("<div><p>one</p><img src='i.svg' alt='image'/><p>two</p></div>")]
+    #[case::blockquote(
+        "<blockquote><p>one</p><img src='i.svg' alt='image'/><p>two</p></blockquote>"
+    )]
+    fn epub_image_between_blocks_keeps_its_reading_order(#[case] body: &str) {
+        let (blocks, _) = parse_epub_body(body, 16);
+        assert_eq!(reading_order(&blocks), ["one", "[image]", "two"]);
+    }
+
+    #[rstest::rstest]
+    #[case::body("Before<p>para</p>After", &["Before", "para", "After"])]
+    #[case::div("<div>Before<p>para</p>After</div>", &["Before", "para", "After"])]
+    #[case::section("<section>Before<p>para</p>After</section>", &["Before", "para", "After"])]
+    #[case::blockquote(
+        "<blockquote>Before<p>para</p>After</blockquote>",
+        &["Before", "para", "After"]
+    )]
+    #[case::inline_markup_stays_in_the_text(
+        "<div>Before <em>styled</em> text<p>para</p></div>",
+        &["Before styled text", "para"]
+    )]
+    #[case::inline_image_stays_in_the_text(
+        "<div>Before <img src='i.svg' alt='image'/><p>para</p></div>",
+        &["Before \u{fffc}", "para"]
+    )]
+    #[case::between_nested_containers(
+        "<div>Before<div><p>inner</p></div>After</div>",
+        &["Before", "inner", "After"]
+    )]
+    fn text_loose_in_a_container_keeps_its_reading_order(
+        #[case] body: &str,
+        #[case] expected: &[&str],
+    ) {
+        let (blocks, _) = parse_epub_body(body, 16);
+        assert_eq!(reading_order(&blocks), expected);
+    }
+
+    #[test]
+    fn markdown_text_loose_in_html_keeps_its_reading_order() {
+        let blocks =
+            parse_html_with_image_resolver(b"<div>Before<p>para</p>After</div>", &mut |_| None);
+        assert_eq!(reading_order(&blocks), ["Before", "para", "After"]);
+    }
+
+    #[test]
+    fn epub_large_inline_image_is_split_out_as_a_block_image() {
+        let (blocks, paths) = parse_epub_body(
+            r#"<p>Before <a href="big.html"><img src="big.svg" alt="big"/></a> after</p>"#,
+            LARGE_INLINE_IMAGE_HEIGHT + 1,
+        );
+        assert_eq!(blocks.len(), 3, "{blocks:?}");
+        assert_eq!(paragraph_text(&blocks[0]), "Before");
+        assert!(
+            matches!(&blocks[1], ContentBlock::LinkedImage { href, image } if href == "big.html"
+                && matches!(image.as_ref(), ContentBlock::Svg { alt, content, .. } if alt == "big" && content.contains("<svg"))),
+            "{:?}",
+            blocks[1]
+        );
+        assert_eq!(paragraph_text(&blocks[2]), "after");
+        assert_eq!(paths, vec![vec![1, 0]; 3]);
+    }
+
+    #[test]
+    fn epub_image_at_the_size_limit_stays_inline() {
+        let (blocks, _) = parse_epub_body(
+            r#"<p>Before <img src="big.svg" alt="big"/> after</p>"#,
+            LARGE_INLINE_IMAGE_HEIGHT,
+        );
+        assert_eq!(paragraph_text(&blocks[0]), "Before \u{fffc} after");
+    }
+
+    #[test]
+    fn markdown_large_inline_images_stay_inline() {
+        let svg = r#"<svg width="500" height="500"/>"#;
+        let blocks = parse_html_with_image_resolver(
+            b"<p>Before <img src='big.svg' alt='big'> after</p>",
+            &mut |_| Some((svg.as_bytes().to_vec(), "image/svg+xml".into())),
+        );
+        assert_eq!(paragraph_text(&blocks[0]), "Before \u{fffc} after");
     }
 }

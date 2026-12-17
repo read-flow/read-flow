@@ -1,0 +1,103 @@
+/* Stylesheet of the Read Flow EPUB showcase.
+   Each rule exercises a selector form or a property the reader supports. */
+
+@font-face {
+  font-family: "Showcase Serif";
+  src: url("../fonts/missing.otf");
+}
+
+@media screen and (min-width: 40em) {
+  p { text-align: right; }
+}
+
+/* Tag selectors */
+h1, h2 {
+  color: #2c4a6e;
+}
+
+/* Class selectors */
+.center {
+  text-align: center;
+}
+
+.right {
+  text-align: right;
+}
+
+.justify {
+  text-align: justify;
+}
+
+.title {
+  font-size: 2.2em;
+  margin-top: 3em;
+  margin-bottom: 0.5em;
+}
+
+.subtitle {
+  font-size: 1.3em;
+  font-style: italic;
+  color: rgb(120, 72, 64);
+}
+
+.byline {
+  font-size: 90%;
+  margin-top: 2em;
+}
+
+.small-print {
+  font-size: 12px;
+  color: #777;
+}
+
+/* Tag and class */
+p.lead {
+  font-size: 1.15em;
+  margin-bottom: 1.5em;
+}
+
+/* Inline styling through classes */
+.loud {
+  font-weight: bold;
+}
+
+.whisper {
+  font-style: italic;
+  color: #888;
+}
+
+.marked {
+  text-decoration: underline;
+}
+
+.retracted {
+  text-decoration: line-through;
+}
+
+.typewriter {
+  font-family: "Courier New", monospace;
+}
+
+.accent {
+  color: #d65240;
+}
+
+/* Descendant selector: only the last segment is matched */
+blockquote p.attribution {
+  text-align: right;
+  font-style: italic;
+}
+
+/* Id-scoped descendant selector */
+#styled-section p {
+  color: #38582a;
+}
+
+/* Pseudo-classes and combinators are not supported and must be ignored */
+a:hover {
+  color: red;
+}
+
+h2 + p {
+  color: red;
+}

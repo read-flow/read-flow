@@ -171,6 +171,26 @@ description = "Open a local EPUB in the standalone COSMIC reader and restore its
 surfaces = ["cosmic"]
 
 [[feature]]
+id = "reading.standalone_markdown"
+description = "Open local Markdown documents in the standalone COSMIC reader"
+surfaces = ["cosmic"]
+
+[[feature]]
+id = "reading.markdown_mermaid"
+description = "Render Mermaid diagrams in Markdown documents"
+surfaces = ["cosmic"]
+
+[[feature]]
+id = "reading.markdown_inline_images"
+description = "Render images inline with Markdown text"
+surfaces = ["cosmic"]
+
+[[feature]]
+id = "reading.epub_inline_images"
+description = "Render images inline with EPUB text"
+surfaces = ["cosmic"]
+
+[[feature]]
 id = "reading.pdf_viewer"
 description = "Read PDF documents"
 surfaces = ["cosmic", "pwa"]
