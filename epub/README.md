@@ -24,15 +24,11 @@ epub/src/
 │   ├── metadata.rs       # DocumentMetadata
 │   ├── nav.rs            # Navigation model
 │   └── spine.rs          # SpineItem
-├── epub/
-│   ├── container.rs      # META-INF/container.xml
-│   ├── nav.rs            # EPUB3 nav.xhtml / EPUB2 NCX
-│   ├── package.rs        # OPF manifest/spine/metadata
-│   └── document.rs       # EpubDocument
-└── renderer/
-    ├── traits.rs          # Renderer, RenderSurface
-    ├── types.rs           # RendererCapabilities, RenderFrame
-    └── protocol.rs        # RendererCommand, RendererEvent
+└── epub/
+    ├── container.rs      # META-INF/container.xml
+    ├── nav.rs            # EPUB3 nav.xhtml / EPUB2 NCX
+    ├── package.rs        # OPF manifest/spine/metadata
+    └── document.rs       # EpubDocument
 ```
 
 The COSMIC viewer lives in `cosmic/src/page/epub_viewer/`.
