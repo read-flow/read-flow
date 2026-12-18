@@ -37,49 +37,49 @@ use cosmic::widget;
 use cosmic_epub::EpubChapter;
 use cosmic_epub::load_epub_chapters;
 use cosmic_epub::load_linked_chapter;
-pub(crate) use cosmic_epub::measure;
-use cosmic_epub::measure::BlockMeasurer;
-use cosmic_epub::measure::block_height;
-use cosmic_epub::page_view::DualPageMode;
-use cosmic_epub::page_view::PageView;
-use cosmic_epub::page_view::PageViewMessage;
-#[cfg(test)]
-use cosmic_epub::page_view::page_text_id;
-use cosmic_epub::page_view::page_text_size;
-use cosmic_epub::page_view::paper_background;
-#[cfg(test)]
-#[cfg(test)]
-use cosmic_epub::pagination::BlockCut;
-use cosmic_epub::pagination::PageAnchor;
-#[cfg(test)]
-use cosmic_epub::pagination::PageRange;
-use cosmic_epub::pagination::PageTurn;
-use cosmic_epub::pagination::PaginationLayout;
-#[cfg(test)]
-use cosmic_epub::pagination::char_offset_to_byte;
-#[cfg(test)]
-use cosmic_epub::pagination::container_child_cut;
-#[cfg(test)]
-use cosmic_epub::pagination::is_anchor;
-#[cfg(test)]
-use cosmic_epub::pagination::is_heading;
-use cosmic_epub::pagination::last_spread;
-#[cfg(test)]
-use cosmic_epub::pagination::list_parts;
-use cosmic_epub::pagination::page_turn;
-use cosmic_epub::pagination::paginate_blocks;
-#[cfg(test)]
-use cosmic_epub::pagination::preformatted_part_end;
-#[cfg(test)]
-use cosmic_epub::pagination::try_split_block;
-use cosmic_epub::render;
-use cosmic_epub::render::BlockHighlight;
-use cosmic_epub::render::RenderContext;
-use cosmic_epub::render::RenderMessage;
 use epub::EpubDocument;
 use epub::NavEntry;
 use read_flow_widgets::FontPicker;
 use reading_layout::ContentBlock;
+pub(crate) use reading_layout::measure;
+use reading_layout::measure::BlockMeasurer;
+use reading_layout::measure::block_height;
+use reading_layout::page_view::DualPageMode;
+use reading_layout::page_view::PageView;
+use reading_layout::page_view::PageViewMessage;
+#[cfg(test)]
+use reading_layout::page_view::page_text_id;
+use reading_layout::page_view::page_text_size;
+use reading_layout::page_view::paper_background;
+#[cfg(test)]
+#[cfg(test)]
+use reading_layout::pagination::BlockCut;
+use reading_layout::pagination::PageAnchor;
+#[cfg(test)]
+use reading_layout::pagination::PageRange;
+use reading_layout::pagination::PageTurn;
+use reading_layout::pagination::PaginationLayout;
+#[cfg(test)]
+use reading_layout::pagination::char_offset_to_byte;
+#[cfg(test)]
+use reading_layout::pagination::container_child_cut;
+#[cfg(test)]
+use reading_layout::pagination::is_anchor;
+#[cfg(test)]
+use reading_layout::pagination::is_heading;
+use reading_layout::pagination::last_spread;
+#[cfg(test)]
+use reading_layout::pagination::list_parts;
+use reading_layout::pagination::page_turn;
+use reading_layout::pagination::paginate_blocks;
+#[cfg(test)]
+use reading_layout::pagination::preformatted_part_end;
+#[cfg(test)]
+use reading_layout::pagination::try_split_block;
+use reading_layout::render;
+use reading_layout::render::BlockHighlight;
+use reading_layout::render::RenderContext;
+use reading_layout::render::RenderMessage;
 
 use crate::ICON_SIZE;
 use crate::aggregator::Document;

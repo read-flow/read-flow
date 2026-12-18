@@ -1,14 +1,8 @@
 //! EPUB chapter loading and a reusable libcosmic reading surface.
 //!
 //! Use [`reader::Reader`] for a paginated book with chapter navigation and a
-//! restorable position, or [`page_view::PageView`] in a host that manages its
+//! restorable position, or [`reading_layout::page_view::PageView`] in a host that manages its
 //! own reader state. Hosts supply persistence and handle view messages.
-
-pub use reading_layout::inline;
-pub use reading_layout::measure;
-pub use reading_layout::page_view;
-pub use reading_layout::pagination;
-pub use reading_layout::render;
 
 pub mod reader;
 
@@ -348,7 +342,7 @@ mod tests {
         blocks.push(duplicate_block);
         let handles = collect_inline_image_handles(&blocks);
         assert_eq!(handles.len(), 1);
-        let render::BookImage::Raster { handle, .. } = &handles[&key] else {
+        let reading_layout::render::BookImage::Raster { handle, .. } = &handles[&key] else {
             panic!("expected raster")
         };
         let cloned_handle = handle.clone();
@@ -359,7 +353,7 @@ mod tests {
         assert_eq!(bytes.as_ptr(), data.as_ptr());
         assert_eq!(
             handles.get(&key).map(|h| match h {
-                render::BookImage::Raster { handle, .. } => handle,
+                reading_layout::render::BookImage::Raster { handle, .. } => handle,
                 _ => unreachable!(),
             }),
             Some(&cloned_handle)
@@ -378,13 +372,13 @@ mod tests {
         let image = spans.iter().find_map(|span| span.image.as_ref()).unwrap();
         let key = image.data.as_ref().unwrap().as_ptr() as usize;
         let handles = collect_inline_image_handles(&blocks);
-        let render::BookImage::Svg(handle) = &handles[&key] else {
+        let reading_layout::render::BookImage::Svg(handle) = &handles[&key] else {
             panic!("expected svg")
         };
         let cloned = handle.clone();
         assert_eq!(handle, &cloned);
         assert!(
-            matches!(handles.get(&key), Some(render::BookImage::Svg(cached)) if cached == &cloned)
+            matches!(handles.get(&key), Some(reading_layout::render::BookImage::Svg(cached)) if cached == &cloned)
         );
     }
 

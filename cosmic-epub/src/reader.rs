@@ -13,24 +13,24 @@ use cosmic::widget;
 use epub::EpubDocument;
 use epub::Locator;
 use epub::NavEntry;
+use reading_layout::measure::BlockMeasurer;
+use reading_layout::page_view::DualPageMode;
+use reading_layout::page_view::PageView;
+use reading_layout::page_view::PageViewMessage;
+use reading_layout::page_view::page_text_size;
+use reading_layout::pagination::BlockCut;
+use reading_layout::pagination::PageAnchor;
+use reading_layout::pagination::PageTurn;
+use reading_layout::pagination::PaginationLayout;
+use reading_layout::pagination::last_spread;
+use reading_layout::pagination::page_turn;
+use reading_layout::pagination::paginate_blocks;
+use reading_layout::render::BlockHighlight;
+use reading_layout::render::RenderContext;
 
 use crate::EpubChapter;
 use crate::load_epub_chapters;
 use crate::load_linked_chapter;
-use crate::measure::BlockMeasurer;
-use crate::page_view::DualPageMode;
-use crate::page_view::PageView;
-use crate::page_view::PageViewMessage;
-use crate::page_view::page_text_size;
-use crate::pagination::BlockCut;
-use crate::pagination::PageAnchor;
-use crate::pagination::PageTurn;
-use crate::pagination::PaginationLayout;
-use crate::pagination::last_spread;
-use crate::pagination::page_turn;
-use crate::pagination::paginate_blocks;
-use crate::render::BlockHighlight;
-use crate::render::RenderContext;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Position {
@@ -39,7 +39,7 @@ pub struct Position {
     pub block: usize,
     pub cut: BlockCut,
     /// Whether `cut` counts characters as positions saved before inline
-    /// images did: without the images (see [`crate::pagination::legacy_image_cut`]).
+    /// images did: without the images (see [`reading_layout::pagination::legacy_image_cut`]).
     pub legacy_image_offsets: bool,
 }
 
@@ -150,9 +150,10 @@ impl Reader {
             if let Some(block) = chapter.blocks().get(reader.anchor.block) {
                 if position.legacy_image_offsets {
                     reader.anchor.cut =
-                        crate::pagination::legacy_image_cut(block, reader.anchor.cut);
+                        reading_layout::pagination::legacy_image_cut(block, reader.anchor.cut);
                 }
-                reader.anchor.cut = crate::pagination::normalize_cut(block, reader.anchor.cut);
+                reader.anchor.cut =
+                    reading_layout::pagination::normalize_cut(block, reader.anchor.cut);
             }
         }
         reader

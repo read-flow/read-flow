@@ -1396,6 +1396,7 @@ dependencies = [
  "open",
  "read-flow-fixtures",
  "read-flow-widgets",
+ "reading-layout",
  "rfd",
  "rust-embed",
  "sha2 0.11.1",
