@@ -4,21 +4,26 @@
 //! restorable position, or [`page_view::PageView`] in a host that manages its
 //! own reader state. Hosts supply persistence and handle view messages.
 
-pub mod measure;
-pub mod page_view;
-pub mod pagination;
+pub use reading_layout::inline;
+pub use reading_layout::measure;
+pub use reading_layout::page_view;
+pub use reading_layout::pagination;
+pub use reading_layout::render;
+
 pub mod reader;
-pub mod render;
 
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
 use cosmic::widget;
-use epub::ContentBlock;
 use epub::Document as _;
 use epub::EpubDocument;
-use epub::StyleSheet;
+use reading_layout::ContentBlock;
+use reading_layout::InlineImageHandles;
+use reading_layout::StyleSheet;
+use reading_layout::collect_image_handles;
+use reading_layout::collect_inline_image_handles;
 
 #[derive(Clone, Debug)]
 pub struct EpubChapter {
@@ -121,22 +126,23 @@ fn resolve_svg_blocks(blocks: &mut Vec<ContentBlock>, chapter_href: &str, doc: &
     for block in blocks {
         match block {
             ContentBlock::Svg { content, .. } => {
-                *content =
-                    epub::content::resolve_svg_images(content, chapter_href, &mut |img_path| {
-                        match doc.resolve_resource(img_path) {
-                            Ok(img_data) => {
-                                let media_type = epub::content::guess_media_type(img_path);
-                                Some((img_data, media_type))
-                            }
-                            Err(e) => {
-                                tracing::info!(
-                                    "SVG image resource not found in chapter \
-                                 {chapter_href}: {img_path} ({e})"
-                                );
-                                None
-                            }
+                *content = reading_layout::content::resolve_svg_images(
+                    content,
+                    chapter_href,
+                    &mut |img_path| match doc.resolve_resource(img_path) {
+                        Ok(img_data) => {
+                            let media_type = reading_layout::content::guess_media_type(img_path);
+                            Some((img_data, media_type))
                         }
-                    });
+                        Err(e) => {
+                            tracing::info!(
+                                "SVG image resource not found in chapter \
+                                 {chapter_href}: {img_path} ({e})"
+                            );
+                            None
+                        }
+                    },
+                );
             }
             ContentBlock::Figure { blocks, .. } => resolve_svg_blocks(blocks, chapter_href, doc),
             ContentBlock::BlockQuote { children } => {
@@ -146,89 +152,6 @@ fn resolve_svg_blocks(blocks: &mut Vec<ContentBlock>, chapter_href: &str, doc: &
             _ => {}
         }
     }
-}
-
-/// Collect stable image handles keyed by data pointer, recursing into nested blocks.
-pub fn collect_image_handles(
-    blocks: &[ContentBlock],
-    map: &mut HashMap<usize, widget::image::Handle>,
-) {
-    for block in blocks {
-        match block {
-            ContentBlock::Image { data, .. } if !data.is_empty() => {
-                map.insert(
-                    data.as_ptr() as usize,
-                    widget::image::Handle::from_bytes(data.clone()),
-                );
-            }
-            ContentBlock::LinkedImage { image, .. } => {
-                collect_image_handles(std::slice::from_ref(image.as_ref()), map)
-            }
-            ContentBlock::Figure { blocks, .. } => collect_image_handles(blocks, map),
-            ContentBlock::BlockQuote { children } => collect_image_handles(children, map),
-            ContentBlock::Footnote { blocks, .. } => collect_image_handles(blocks, map),
-            _ => {}
-        }
-    }
-}
-
-/// Stable handles for inline images, keyed by their shared payload pointer.
-pub type InlineImageHandles = HashMap<usize, render::BookImage>;
-
-/// Construct image handles once per document, including nested content.
-pub fn collect_inline_image_handles(blocks: &[ContentBlock]) -> InlineImageHandles {
-    fn spans(spans: &[epub::content::TextSpan], handles: &mut InlineImageHandles) {
-        for image in spans.iter().filter_map(|span| span.image.as_ref()) {
-            let Some(data) = &image.data else { continue };
-            let key = data.as_ptr() as usize;
-            handles.entry(key).or_insert_with(|| {
-                if image.media_type.as_deref() == Some("image/svg+xml") {
-                    render::BookImage::Svg(widget::svg::Handle::from_memory(data.to_vec()))
-                } else {
-                    let bytes = cosmic::iced::core::Bytes::from_owner(data.clone());
-                    render::BookImage::Raster {
-                        handle: widget::image::Handle::from_bytes(bytes),
-                        natural_width: image.natural_width,
-                        natural_height: image.natural_height,
-                    }
-                }
-            });
-        }
-    }
-    fn visit(blocks: &[ContentBlock], handles: &mut InlineImageHandles) {
-        for block in blocks {
-            match block {
-                ContentBlock::Paragraph { spans: content, .. }
-                | ContentBlock::Heading { spans: content, .. }
-                | ContentBlock::Preformatted { spans: content, .. } => spans(content, handles),
-                ContentBlock::UnorderedList { items } | ContentBlock::OrderedList { items, .. } => {
-                    for item in items {
-                        spans(&item.spans, handles);
-                    }
-                }
-                ContentBlock::Table { rows } => {
-                    for cell in rows.iter().flatten() {
-                        spans(&cell.spans, handles);
-                    }
-                }
-                ContentBlock::Figure {
-                    blocks, caption, ..
-                } => {
-                    spans(caption, handles);
-                    visit(blocks, handles);
-                }
-                ContentBlock::Footnote { blocks, .. } => visit(blocks, handles),
-                ContentBlock::BlockQuote { children } => visit(children, handles),
-                ContentBlock::LinkedImage { image, .. } => {
-                    visit(std::slice::from_ref(image.as_ref()), handles)
-                }
-                _ => {}
-            }
-        }
-    }
-    let mut handles = HashMap::new();
-    visit(blocks, &mut handles);
-    handles
 }
 
 /// Load the linear chapters of an EPUB. Call from a blocking thread.
@@ -293,13 +216,18 @@ fn parse_chapter(
     let raw_html = String::from_utf8_lossy(data).into_owned();
     let stylesheet = load_chapter_stylesheets(&raw_html, href, doc);
     let (mut blocks, block_paths) =
-        epub::content::parse_xhtml_with_paths(data, href, &stylesheet, &mut |img_path| match doc
-            .resolve_resource(img_path)
-        {
-            Ok(img_data) => Some((img_data, epub::content::guess_media_type(img_path))),
-            Err(error) => {
-                tracing::info!("image resource not found in chapter {href}: {img_path} ({error})");
-                None
+        reading_layout::content::parse_xhtml_with_paths(data, href, &stylesheet, &mut |img_path| {
+            match doc.resolve_resource(img_path) {
+                Ok(img_data) => Some((
+                    img_data,
+                    reading_layout::content::guess_media_type(img_path),
+                )),
+                Err(error) => {
+                    tracing::info!(
+                        "image resource not found in chapter {href}: {img_path} ({error})"
+                    );
+                    None
+                }
             }
         });
     resolve_svg_blocks(&mut blocks, href, doc);
@@ -310,7 +238,7 @@ fn parse_chapter(
 /// from XHTML and load/parse them into a merged `StyleSheet`.
 fn load_chapter_stylesheets(xhtml: &str, chapter_href: &str, doc: &EpubDocument) -> StyleSheet {
     let mut stylesheet = StyleSheet::empty();
-    let base = epub::content::base_dir(chapter_href);
+    let base = reading_layout::content::base_dir(chapter_href);
 
     // Extract linked external stylesheets: <link rel="stylesheet" href="..." />
     for segment in xhtml.split("<link") {
@@ -325,11 +253,11 @@ fn load_chapter_stylesheets(xhtml: &str, chapter_href: &str, doc: &EpubDocument)
         let href = extract_attr_value(tag_content, "href");
         let Some(href) = href else { continue };
 
-        let resolved = epub::content::resolve_href(base, href);
+        let resolved = reading_layout::content::resolve_href(base, href);
         match doc.resolve_resource(&resolved) {
             Ok(css_data) => {
                 let css_text = String::from_utf8_lossy(&css_data);
-                let sheet = epub::content::parse_css(&css_text);
+                let sheet = reading_layout::content::parse_css(&css_text);
                 stylesheet.merge(sheet);
             }
             Err(e) => {
@@ -352,7 +280,7 @@ fn load_chapter_stylesheets(xhtml: &str, chapter_href: &str, doc: &EpubDocument)
             break;
         };
         let css_text = &xhtml[content_start..content_start + close_pos];
-        let sheet = epub::content::parse_css(css_text);
+        let sheet = reading_layout::content::parse_css(css_text);
         stylesheet.merge(sheet);
         search_start = content_start + close_pos + "</style".len();
     }
@@ -393,7 +321,7 @@ mod tests {
 
     #[test]
     fn inline_handles_share_payload_and_remain_stable_for_cloned_spans() {
-        let blocks = epub::content::parse_html_with_image_resolver(
+        let blocks = reading_layout::content::parse_html_with_image_resolver(
             b"<p>before <img src='x.png' alt='x'> after</p>",
             &mut |_| Some((vec![1, 2, 3], "image/png".into())),
         );
@@ -440,7 +368,7 @@ mod tests {
 
     #[test]
     fn inline_svg_handle_is_reused() {
-        let blocks = epub::content::parse_html_with_image_resolver(
+        let blocks = reading_layout::content::parse_html_with_image_resolver(
             b"<p>A <img src='x.svg' alt='x'> B</p>",
             &mut |_| Some((b"<svg viewBox='0 0 3 2'/>".to_vec(), "image/svg+xml".into())),
         );
@@ -464,10 +392,10 @@ mod tests {
     fn split_nested_list_locators_resolve_to_the_original_block() {
         let html =
             b"<html><body><ol><li>one<ul><li>nested</li></ul></li><li>two</li></ol></body></html>";
-        let (blocks, paths) = epub::content::parse_xhtml_with_paths(
+        let (blocks, paths) = reading_layout::content::parse_xhtml_with_paths(
             html,
             "chapter.xhtml",
-            &epub::StyleSheet::empty(),
+            &reading_layout::StyleSheet::empty(),
             &mut |_| None,
         );
         let chapter = EpubChapter::new(
@@ -486,10 +414,10 @@ mod tests {
     #[test]
     fn locator_of_a_paragraph_split_around_a_large_image_resolves_to_its_first_part() {
         let html = b"<html><body><p>Intro</p><p>Before <img src='big.svg' alt='big'/> after</p></body></html>";
-        let (blocks, paths) = epub::content::parse_xhtml_with_paths(
+        let (blocks, paths) = reading_layout::content::parse_xhtml_with_paths(
             html,
             "chapter.xhtml",
-            &epub::StyleSheet::empty(),
+            &reading_layout::StyleSheet::empty(),
             &mut |_| {
                 Some((
                     b"<svg width='400' height='300'/>".to_vec(),
@@ -544,7 +472,8 @@ mod tests {
     /// The match is exhaustive, so a new kind of block fails to compile here
     /// until the showcase EPUB shows it too.
     fn content_kinds(blocks: &[ContentBlock]) -> Vec<&'static str> {
-        let has_inline_image = |spans: &[epub::TextSpan]| spans.iter().any(|s| s.image.is_some());
+        let has_inline_image =
+            |spans: &[reading_layout::TextSpan]| spans.iter().any(|s| s.image.is_some());
         blocks
             .iter()
             .flat_map(|block| match block {
@@ -632,4 +561,3 @@ mod tests {
         assert_eq!(numbers, (1..=9).collect::<Vec<_>>());
     }
 }
-pub mod inline;

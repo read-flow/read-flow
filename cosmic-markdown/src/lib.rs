@@ -6,7 +6,7 @@ mod plantuml;
 pub mod reader;
 
 use diagram::DiagramPalette;
-use epub::ContentBlock;
+use reading_layout::ContentBlock;
 
 /// Parse CommonMark and GitHub-flavored Markdown into the EPUB renderer's blocks.
 /// The host resolves image paths and supplies their bytes and media type.
@@ -27,7 +27,8 @@ pub fn parse_with_palette(
     let mut options = markdown::Options::gfm();
     options.compile.allow_dangerous_html = true;
     let html = markdown::to_html_with_options(source, &options)?;
-    let blocks = epub::content::parse_html_with_image_resolver(html.as_bytes(), resolve_image);
+    let blocks =
+        reading_layout::content::parse_html_with_image_resolver(html.as_bytes(), resolve_image);
     Ok(render_diagrams(blocks, &diagrams))
 }
 
@@ -55,12 +56,15 @@ pub fn parse_with_legacy(
             .or_insert_with(|| resolve_image(location))
             .clone()
     };
-    let (legacy, legacy_images) = epub::content::parse_legacy_markdown_html_with_image_origins(
+    let (legacy, legacy_images) =
+        reading_layout::content::parse_legacy_markdown_html_with_image_origins(
+            html.as_bytes(),
+            &mut cached_resolver,
+        );
+    let (current, current_images) = reading_layout::content::parse_markdown_html_with_origins(
         html.as_bytes(),
         &mut cached_resolver,
     );
-    let (current, current_images) =
-        epub::content::parse_markdown_html_with_origins(html.as_bytes(), &mut cached_resolver);
     Ok((
         render_diagrams(legacy, &diagrams),
         legacy_images,
@@ -77,7 +81,8 @@ pub fn parse_legacy(
     let mut options = markdown::Options::gfm();
     options.compile.allow_dangerous_html = true;
     let html = markdown::to_html_with_options(source, &options)?;
-    let blocks = epub::content::parse_legacy_markdown_html(html.as_bytes(), resolve_image);
+    let blocks =
+        reading_layout::content::parse_legacy_markdown_html(html.as_bytes(), resolve_image);
     Ok(render_diagrams(blocks, &DiagramPalette::default()))
 }
 
@@ -153,15 +158,15 @@ fn render_source(
 fn svg_block(alt: &str, content: String) -> ContentBlock {
     ContentBlock::Svg {
         alt: alt.into(),
-        aspect_ratio: epub::content::parse_viewbox_aspect_ratio(&content),
+        aspect_ratio: reading_layout::content::parse_viewbox_aspect_ratio(&content),
         content,
-        style: epub::BlockStyle::default(),
+        style: reading_layout::BlockStyle::default(),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use epub::ContentBlock;
+    use reading_layout::ContentBlock;
 
     #[test]
     fn legacy_parser_reconstructs_split_image_blocks() {
@@ -179,9 +184,12 @@ mod tests {
     fn legacy_and_inline_text_keep_source_identities() {
         let html = b"<p>before <img src='image.png' alt='image'> after</p>";
         let mut resolve = |_: &str| Some((vec![1], "image/png".to_owned()));
-        let (old, _) =
-            epub::content::parse_legacy_markdown_html_with_image_origins(html, &mut resolve);
-        let (new, _) = epub::content::parse_markdown_html_with_origins(html, &mut resolve);
+        let (old, _) = reading_layout::content::parse_legacy_markdown_html_with_image_origins(
+            html,
+            &mut resolve,
+        );
+        let (new, _) =
+            reading_layout::content::parse_markdown_html_with_origins(html, &mut resolve);
         let ContentBlock::Paragraph {
             spans: old_spans, ..
         } = &old[2]
@@ -206,7 +214,10 @@ mod tests {
     fn legacy_image_origins_survive_equal_alt_fallbacks() {
         let html = b"<p>a<img src='one' alt='same'>b<img src='two' alt='same'>c</p>";
         let (blocks, origins) =
-            epub::content::parse_legacy_markdown_html_with_image_origins(html, &mut |_| None);
+            reading_layout::content::parse_legacy_markdown_html_with_image_origins(
+                html,
+                &mut |_| None,
+            );
         assert_eq!(origins, vec![(vec![1], 0), (vec![3], 1)]);
         assert!(matches!(&blocks[1], ContentBlock::Paragraph { text, .. } if text == "[same]"));
         assert!(matches!(&blocks[3], ContentBlock::Paragraph { text, .. } if text == "[same]"));

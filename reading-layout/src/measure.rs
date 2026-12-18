@@ -10,8 +10,8 @@ use cosmic::iced::core::renderer::Headless;
 use cosmic::iced::runtime::user_interface::Cache;
 use cosmic::iced::runtime::user_interface::UserInterface;
 use cosmic::widget;
-use epub::ContentBlock;
 
+use crate::ContentBlock;
 use crate::render::BlockHighlight;
 use crate::render::RenderContext;
 use crate::render::RenderMessage;

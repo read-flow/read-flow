@@ -7,8 +7,8 @@ use cosmic::iced::widget::rich_text;
 use cosmic::iced::widget::span;
 use cosmic::theme;
 use cosmic::widget;
-use epub::ContentBlock;
-use epub::TextSpan;
+use reading_layout::ContentBlock;
+use reading_layout::TextSpan;
 
 type Span<'a> = cosmic::iced::widget::text::Span<'a, ()>;
 

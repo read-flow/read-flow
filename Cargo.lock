@@ -1378,14 +1378,10 @@ dependencies = [
 name = "cosmic-epub"
 version = "0.7.1"
 dependencies = [
- "cosmic-text",
  "epub",
- "futures",
- "iced_accessibility",
- "image",
  "libcosmic",
  "read-flow-fixtures",
- "rstest",
+ "reading-layout",
  "tracing",
 ]
 
@@ -1476,6 +1472,7 @@ dependencies = [
  "markdown",
  "mermaid-rs-renderer",
  "plantuml-rs",
+ "reading-layout",
  "tokio",
 ]
 
@@ -1493,6 +1490,7 @@ dependencies = [
  "open",
  "percent-encoding",
  "read-flow-widgets",
+ "reading-layout",
  "reqwest",
  "rfd",
  "rust-embed",
@@ -2381,11 +2379,8 @@ version = "0.7.1"
 dependencies = [
  "assert4rs",
  "base64 0.23.1",
- "html5ever",
- "image",
  "quick-xml 0.42.0",
  "read-flow-fixtures",
- "regex",
  "rstest",
  "serde",
  "thiserror 2.0.21",
@@ -6417,6 +6412,7 @@ dependencies = [
  "read-flow-core",
  "read-flow-fixtures",
  "read-flow-widgets",
+ "reading-layout",
  "regex",
  "reqwest",
  "rfd",
@@ -6533,6 +6529,23 @@ dependencies = [
  "bytemuck",
  "font-types 0.12.7",
  "once_cell",
+]
+
+[[package]]
+name = "reading-layout"
+version = "0.7.1"
+dependencies = [
+ "assert4rs",
+ "base64 0.23.1",
+ "cosmic-text",
+ "futures",
+ "html5ever",
+ "iced_accessibility",
+ "image",
+ "libcosmic",
+ "quick-xml 0.42.0",
+ "regex",
+ "rstest",
 ]
 
 [[package]]

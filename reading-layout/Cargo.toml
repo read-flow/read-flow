@@ -1,0 +1,21 @@
+[package]
+name = "reading-layout"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT"
+
+[dependencies]
+base64 = { workspace = true }
+cosmic-text.workspace = true
+futures.workspace = true
+html5ever = { workspace = true }
+iced_accessibility = { git = "https://github.com/pop-os/libcosmic.git" }
+image = { workspace = true, features = ["png", "jpeg", "gif", "webp"] }
+libcosmic = { workspace = true }
+quick-xml = { workspace = true }
+regex = { workspace = true, features = ["std", "perf", "unicode-perl"] }
+
+[dev-dependencies]
+assert4rs = { workspace = true }
+rstest = { workspace = true }

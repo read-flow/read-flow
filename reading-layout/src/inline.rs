@@ -17,7 +17,7 @@ use crate::render::RenderMessage;
 pub enum InlineItem {
     Text(String),
     Prefix(String),
-    StyledText(epub::TextSpan),
+    StyledText(crate::TextSpan),
     Image {
         id: usize,
         width: f32,
@@ -74,7 +74,7 @@ pub struct InlineWidget {
     pub open_link_label: String,
     pub font_size: f32,
     pub family: cosmic::iced::font::Family,
-    pub alignment: Option<epub::TextAlign>,
+    pub alignment: Option<crate::TextAlign>,
     pub max_image_height: f32,
     /// Full-paragraph logical scalar range, bounded by shaped line starts.
     pub source_range: Option<(usize, usize)>,
@@ -663,7 +663,7 @@ pub fn layout_with_font(
     max_image_height: f32,
     font_size: f32,
     family: cosmic::iced::font::Family,
-    alignment: Option<&epub::TextAlign>,
+    alignment: Option<&crate::TextAlign>,
 ) -> InlineLayout {
     let mut system = font_system().write().expect("font system lock");
     let metrics = Metrics::new(font_size, font_size * 1.4);
@@ -806,11 +806,11 @@ pub fn layout_with_font(
         .collect();
     let mut buffer = Buffer::new(system.raw(), metrics);
     buffer.set_size(Some(width), None);
-    let align = Some(match alignment.unwrap_or(&epub::TextAlign::Left) {
-        epub::TextAlign::Left => cosmic_text::Align::Left,
-        epub::TextAlign::Center => cosmic_text::Align::Center,
-        epub::TextAlign::Right => cosmic_text::Align::Right,
-        epub::TextAlign::Justify => cosmic_text::Align::Justified,
+    let align = Some(match alignment.unwrap_or(&crate::TextAlign::Left) {
+        crate::TextAlign::Left => cosmic_text::Align::Left,
+        crate::TextAlign::Center => cosmic_text::Align::Center,
+        crate::TextAlign::Right => cosmic_text::Align::Right,
+        crate::TextAlign::Justify => cosmic_text::Align::Justified,
     });
     buffer.set_rich_text(spans, &base, Shaping::Advanced, align);
     buffer.shape_until_scroll(system.raw(), false);
@@ -1078,9 +1078,9 @@ mod tests {
 
     #[test]
     fn styled_link_retains_font_attributes_and_hit_bounds() {
-        let span = epub::TextSpan {
+        let span = crate::TextSpan {
             text: "link".into(),
-            style: epub::InlineStyle {
+            style: crate::InlineStyle {
                 bold: true,
                 italic: true,
                 ..Default::default()
@@ -1152,7 +1152,7 @@ mod tests {
             100.0,
             16.0,
             cosmic::iced::font::Family::SansSerif,
-            Some(&epub::TextAlign::Left),
+            Some(&crate::TextAlign::Left),
         );
         let right = layout_with_font(
             &items,
@@ -1160,7 +1160,7 @@ mod tests {
             100.0,
             16.0,
             cosmic::iced::font::Family::SansSerif,
-            Some(&epub::TextAlign::Right),
+            Some(&crate::TextAlign::Right),
         );
         assert!(right.images[0].bounds.x > left.images[0].bounds.x + 50.0);
     }
@@ -1366,7 +1366,7 @@ mod tests {
 
     #[test]
     fn image_alt_and_text_link_label_are_preserved_per_occurrence() {
-        let span = epub::TextSpan {
+        let span = crate::TextSpan {
             text: "Read more".into(),
             link: Some("chapter.html".into()),
             style: Default::default(),
@@ -1621,7 +1621,7 @@ mod tests {
                 self.0.push(bounds);
             }
         }
-        let span = epub::TextSpan {
+        let span = crate::TextSpan {
             text: "one two three four five six seven".into(),
             link: Some("chapter".into()),
             style: Default::default(),

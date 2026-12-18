@@ -9,6 +9,7 @@ repository = "https://github.com/read-flow/read-flow"
 [dependencies]
 cosmic-markdown = { path = "../cosmic-markdown" }
 cosmic-epub = { path = "../cosmic-epub" }
+reading-layout = { path = "../reading-layout" }
 epub = { path = "../epub" }
 i18n-embed = { workspace = true, features = ["fluent-system", "desktop-requester"] }
 i18n-embed-fl.workspace = true

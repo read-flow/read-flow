@@ -1,22 +1,8 @@
-pub mod content;
 pub mod domain;
 pub mod epub;
 pub mod error;
 mod paths;
 
-pub use content::BlockStyle;
-pub use content::ContentBlock;
-pub use content::InlineImage;
-pub use content::InlineStyle;
-pub use content::ListItem;
-pub use content::StyleSheet;
-pub use content::TableCell;
-pub use content::TextAlign;
-pub use content::TextOrigin;
-pub use content::TextSpan;
-pub use content::parse_css;
-pub use content::parse_html_fragment;
-pub use content::parse_xhtml_with_paths;
 pub use domain::document::Document;
 pub use domain::locator::Locator;
 pub use domain::metadata::DocumentMetadata;

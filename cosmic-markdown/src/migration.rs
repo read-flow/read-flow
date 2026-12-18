@@ -1,12 +1,12 @@
 //! Source-based mapping between legacy and inline-image Markdown trees.
 
-use cosmic_epub::pagination::BlockCut;
-use cosmic_epub::pagination::PageAnchor;
-use cosmic_epub::pagination::container_child_cut;
-use cosmic_epub::pagination::container_child_offset;
-use epub::ContentBlock;
-use epub::TextOrigin;
-use epub::TextSpan;
+use reading_layout::ContentBlock;
+use reading_layout::TextOrigin;
+use reading_layout::TextSpan;
+use reading_layout::pagination::BlockCut;
+use reading_layout::pagination::PageAnchor;
+use reading_layout::pagination::container_child_cut;
+use reading_layout::pagination::container_child_offset;
 
 pub type ImageOrigins = Vec<(Vec<usize>, usize)>;
 
@@ -30,7 +30,7 @@ fn origin_at(
     path: &mut Vec<usize>,
     images: &ImageOrigins,
 ) -> Option<(TextOrigin, bool)> {
-    if let Some(children) = cosmic_epub::render::container_children(block) {
+    if let Some(children) = reading_layout::render::container_children(block) {
         let child = children.get(cut.child)?;
         path.push(cut.child);
         let origin = origin_at(
@@ -82,7 +82,7 @@ fn find_origin(
     path: &mut Vec<usize>,
     images: &ImageOrigins,
 ) -> Option<BlockCut> {
-    if let Some(children) = cosmic_epub::render::container_children(block) {
+    if let Some(children) = reading_layout::render::container_children(block) {
         for (index, child) in children.iter().enumerate() {
             path.push(index);
             let found = find_origin(child, target, after, path, images);
@@ -163,12 +163,15 @@ mod tests {
         ImageOrigins,
     ) {
         let mut resolve = |_: &str| Some((vec![1], "image/png".to_owned()));
-        let (old, old_images) = epub::content::parse_legacy_markdown_html_with_image_origins(
+        let (old, old_images) =
+            reading_layout::content::parse_legacy_markdown_html_with_image_origins(
+                html.as_bytes(),
+                &mut resolve,
+            );
+        let (new, new_images) = reading_layout::content::parse_markdown_html_with_origins(
             html.as_bytes(),
             &mut resolve,
         );
-        let (new, new_images) =
-            epub::content::parse_markdown_html_with_origins(html.as_bytes(), &mut resolve);
         (old, old_images, new, new_images)
     }
 
@@ -263,12 +266,15 @@ mod tests {
     #[test]
     fn unresolved_duplicate_alt_maps_by_image_occurrence() {
         let html = "<p>same <img src='x' alt='same'> same <img src='x' alt='same'> same</p>";
-        let (old, old_images) = epub::content::parse_legacy_markdown_html_with_image_origins(
-            html.as_bytes(),
-            &mut |_| None,
-        );
+        let (old, old_images) =
+            reading_layout::content::parse_legacy_markdown_html_with_image_origins(
+                html.as_bytes(),
+                &mut |_| None,
+            );
         let (new, new_images) =
-            epub::content::parse_markdown_html_with_origins(html.as_bytes(), &mut |_| None);
+            reading_layout::content::parse_markdown_html_with_origins(html.as_bytes(), &mut |_| {
+                None
+            });
         let anchor = PageAnchor {
             block: 3,
             cut: BlockCut::default(),

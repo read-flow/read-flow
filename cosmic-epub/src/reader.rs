@@ -216,7 +216,10 @@ impl Reader {
         let resolved = if href.starts_with('#') {
             format!("{}{href}", chapter.href)
         } else {
-            epub::content::resolve_href(epub::content::base_dir(&chapter.href), href)
+            reading_layout::content::resolve_href(
+                reading_layout::content::base_dir(&chapter.href),
+                href,
+            )
         };
         self.open_target(&resolved);
     }
@@ -359,7 +362,7 @@ impl Reader {
 
 #[cfg(test)]
 mod tests {
-    use epub::ContentBlock;
+    use reading_layout::ContentBlock;
 
     use super::*;
 

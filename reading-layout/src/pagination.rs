@@ -2,12 +2,12 @@ use cosmic::Element;
 use cosmic::iced::advanced::graphics::text::Paragraph;
 use cosmic::iced::advanced::text::Paragraph as _;
 use cosmic::iced::font;
-use epub::BlockStyle;
-use epub::ContentBlock;
-use epub::ListItem;
-use epub::TableCell;
-use epub::TextSpan;
 
+use crate::BlockStyle;
+use crate::ContentBlock;
+use crate::ListItem;
+use crate::TableCell;
+use crate::TextSpan;
 use crate::measure::BlockMeasurer;
 use crate::measure::block_height;
 use crate::render::BlockHighlight;
@@ -1414,10 +1414,10 @@ mod tests {
 
     /// Blocks of `html` parsed as an EPUB chapter whose images are 16 pixel SVGs.
     fn epub_blocks(html: &str) -> Vec<ContentBlock> {
-        epub::content::parse_xhtml(
+        crate::content::parse_xhtml(
             format!("<html><body>{html}</body></html>").as_bytes(),
             "chapter.xhtml",
-            &epub::StyleSheet::empty(),
+            &crate::StyleSheet::empty(),
             &mut |_| {
                 Some((
                     b"<svg width='16' height='16'/>".to_vec(),
@@ -1479,7 +1479,7 @@ mod tests {
         let spans = vec![TextSpan {
             origins: Vec::new(),
             text: "\u{fffc}".into(),
-            image: Some(epub::InlineImage {
+            image: Some(crate::InlineImage {
                 id: 1,
                 alt: String::new(),
                 data: Some(vec![1].into()),
@@ -1518,7 +1518,7 @@ mod tests {
         let spans = vec![TextSpan {
             origins: Vec::new(),
             text: "\u{fffc}".into(),
-            image: Some(epub::InlineImage {
+            image: Some(crate::InlineImage {
                 id: 1,
                 alt: String::new(),
                 data: Some(vec![1].into()),
@@ -1551,7 +1551,7 @@ mod tests {
         let spans = vec![TextSpan {
             origins: Vec::new(),
             text: "\u{fffc}".into(),
-            image: Some(epub::InlineImage {
+            image: Some(crate::InlineImage {
                 id: 1,
                 alt: String::new(),
                 data: Some(data.clone()),
@@ -1587,7 +1587,7 @@ mod tests {
             TextSpan {
                 origins: Vec::new(),
                 text: "\u{fffc}".into(),
-                image: Some(epub::InlineImage {
+                image: Some(crate::InlineImage {
                     id: 1,
                     alt: "image".into(),
                     data: None,
@@ -1670,7 +1670,7 @@ mod tests {
                 origins: Vec::new(),
                 image: None,
                 text: text[..split].to_owned(),
-                style: epub::InlineStyle {
+                style: crate::InlineStyle {
                     bold: true,
                     ..Default::default()
                 },
@@ -1682,7 +1682,7 @@ mod tests {
                 origins: Vec::new(),
                 image: None,
                 text: text[split..].to_owned(),
-                style: epub::InlineStyle {
+                style: crate::InlineStyle {
                     italic: true,
                     ..Default::default()
                 },
@@ -1702,7 +1702,7 @@ mod tests {
         let left = [paragraph(None)];
         let mut bold_text = String::new();
         let mut linked_text = String::new();
-        let justified = [paragraph(Some(epub::TextAlign::Justify))];
+        let justified = [paragraph(Some(crate::TextAlign::Justify))];
         let mut measurer = BlockMeasurer::default();
         let left_layout = paginate_blocks(&left, height, width, 0.0, &ctx, &mut measurer);
         let justified_layout = paginate_blocks(&justified, height, width, 0.0, &ctx, &mut measurer);

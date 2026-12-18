@@ -76,10 +76,10 @@ use cosmic_epub::render;
 use cosmic_epub::render::BlockHighlight;
 use cosmic_epub::render::RenderContext;
 use cosmic_epub::render::RenderMessage;
-use epub::ContentBlock;
 use epub::EpubDocument;
 use epub::NavEntry;
 use read_flow_widgets::FontPicker;
+use reading_layout::ContentBlock;
 
 use crate::ICON_SIZE;
 use crate::aggregator::Document;
@@ -1453,8 +1453,8 @@ impl EpubViewer {
 
                 // Cross-chapter link: resolve and navigate.
                 if let Some(current) = self.chapters.get(self.active_chapter) {
-                    let base = epub::content::base_dir(&current.href);
-                    let resolved = epub::content::resolve_href(base, path);
+                    let base = reading_layout::content::base_dir(&current.href);
+                    let resolved = reading_layout::content::resolve_href(base, path);
                     tracing::info!(
                         "following cross-chapter link: {path} → {resolved} (from {})",
                         current.href
@@ -2674,10 +2674,10 @@ mod tests {
 mod height_tests {
     use cosmic::iced::Length;
     use cosmic::iced::font;
-    use epub::BlockStyle;
-    use epub::ContentBlock;
-    use epub::InlineStyle;
-    use epub::TextSpan;
+    use reading_layout::BlockStyle;
+    use reading_layout::ContentBlock;
+    use reading_layout::InlineStyle;
+    use reading_layout::TextSpan;
     use rstest::rstest;
 
     use super::load_epub_chapters;
@@ -2714,8 +2714,8 @@ mod height_tests {
         }
     }
 
-    pub(super) fn empty_inline_image_handles() -> &'static cosmic_epub::InlineImageHandles {
-        static EMPTY: std::sync::OnceLock<cosmic_epub::InlineImageHandles> =
+    pub(super) fn empty_inline_image_handles() -> &'static reading_layout::InlineImageHandles {
+        static EMPTY: std::sync::OnceLock<reading_layout::InlineImageHandles> =
             std::sync::OnceLock::new();
         EMPTY.get_or_init(Default::default)
     }
@@ -2958,8 +2958,8 @@ mod height_tests {
 mod split_tests {
     use assert4rs::Assert;
     use cosmic::iced::font;
-    use epub::BlockStyle;
-    use epub::ContentBlock;
+    use reading_layout::BlockStyle;
+    use reading_layout::ContentBlock;
     use rstest::rstest;
 
     use super::BlockCut;

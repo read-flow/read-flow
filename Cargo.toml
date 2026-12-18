@@ -9,6 +9,7 @@ members = [
     "epub-reader",
     "features/fixtures",
     "provider",
+    "reading-layout",
     "widgets",
 ]
 resolver = "3"

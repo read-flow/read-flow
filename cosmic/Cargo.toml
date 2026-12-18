@@ -39,6 +39,7 @@ screenshot-tool = ["dep:cosmic-golden", "dep:tempfile"]
 
 [dependencies]
 cosmic-epub = { path = "../cosmic-epub" }
+reading-layout = { path = "../reading-layout" }
 anyhow.workspace = true
 async-trait.workspace = true
 clap = { workspace = true, features = ["derive"] }

@@ -26,16 +26,16 @@ use cosmic::iced::keyboard::key::Named;
 use cosmic::widget;
 use cosmic::widget::about::About;
 use cosmic::widget::menu;
-use cosmic_epub::page_view::DualPageMode;
-use cosmic_epub::page_view::PageViewMessage;
-use cosmic_epub::pagination::PageAnchor;
-use cosmic_epub::render::BookImage;
-use cosmic_epub::render::RenderMessage;
 use cosmic_markdown::diagram::DiagramPalette;
 use cosmic_markdown::reader::Reader;
 use cosmic_markdown::reader::ReaderMessage;
 use read_flow_widgets::NavTree;
 use read_flow_widgets::nav_items_from_depths;
+use reading_layout::page_view::DualPageMode;
+use reading_layout::page_view::PageViewMessage;
+use reading_layout::pagination::PageAnchor;
+use reading_layout::render::BookImage;
+use reading_layout::render::RenderMessage;
 use sha2::Digest;
 use sha2::Sha256;
 
@@ -47,9 +47,17 @@ enum Message {
         u64,
         PathBuf,
         Option<String>,
-        Result<(Vec<epub::ContentBlock>, bool, String, Option<MigrationData>), String>,
+        Result<
+            (
+                Vec<reading_layout::ContentBlock>,
+                bool,
+                String,
+                Option<MigrationData>,
+            ),
+            String,
+        >,
     ),
-    ImagesLoaded(u64, Result<Vec<epub::ContentBlock>, String>),
+    ImagesLoaded(u64, Result<Vec<reading_layout::ContentBlock>, String>),
     SystemThemeChanged,
     Reader(ReaderMessage),
     ScrollInput,
@@ -173,7 +181,7 @@ fn write_position(
 }
 
 type MigrationData = (
-    Vec<epub::ContentBlock>,
+    Vec<reading_layout::ContentBlock>,
     cosmic_markdown::migration::ImageOrigins,
     cosmic_markdown::migration::ImageOrigins,
 );
@@ -186,7 +194,7 @@ fn parse_document(
     source: &str,
     fetch_remote: bool,
     diagrams: DiagramPalette,
-) -> Result<(Vec<epub::ContentBlock>, bool), String> {
+) -> Result<(Vec<reading_layout::ContentBlock>, bool), String> {
     parse_document_inner(path, source, fetch_remote, false, diagrams)
         .map(|(blocks, remote, _)| (blocks, remote))
 }
@@ -197,7 +205,14 @@ fn parse_document_inner(
     fetch_remote: bool,
     migrate: bool,
     diagrams: DiagramPalette,
-) -> Result<(Vec<epub::ContentBlock>, bool, Option<MigrationData>), String> {
+) -> Result<
+    (
+        Vec<reading_layout::ContentBlock>,
+        bool,
+        Option<MigrationData>,
+    ),
+    String,
+> {
     let base = url::Url::from_file_path(path.canonicalize().map_err(|e| e.to_string())?)
         .map_err(|_| "invalid document path".to_string())?;
     let client = reqwest::blocking::Client::builder()
@@ -235,7 +250,7 @@ fn parse_document_inner(
             }
             (
                 bytes,
-                mime.unwrap_or_else(|| epub::content::guess_media_type(url.path())),
+                mime.unwrap_or_else(|| reading_layout::content::guess_media_type(url.path())),
             )
         } else if url.scheme() == "file" {
             let file = std::fs::File::open(url.to_file_path().ok()?).ok()?;
@@ -246,7 +261,7 @@ fn parse_document_inner(
             if bytes.len() > 10 * 1024 * 1024 {
                 return None;
             }
-            (bytes, epub::content::guess_media_type(url.path()))
+            (bytes, reading_layout::content::guess_media_type(url.path()))
         } else {
             return None;
         };
@@ -270,7 +285,15 @@ fn parse_document_inner(
 fn load_initial(
     path: &Path,
     diagrams: DiagramPalette,
-) -> Result<(Vec<epub::ContentBlock>, bool, String, Option<MigrationData>), String> {
+) -> Result<
+    (
+        Vec<reading_layout::ContentBlock>,
+        bool,
+        String,
+        Option<MigrationData>,
+    ),
+    String,
+> {
     let source = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let migrate = Config::new_state(App::APP_ID, 1)
         .ok()
@@ -723,7 +746,7 @@ impl Application for App {
                     {
                         let saved = PageAnchor {
                             block,
-                            cut: cosmic_epub::pagination::BlockCut { child, char_offset },
+                            cut: reading_layout::pagination::BlockCut { child, char_offset },
                         };
                         let anchor = if legacy {
                             migration
@@ -743,7 +766,7 @@ impl Application for App {
                         if let Some(anchor) = anchor {
                             reader.anchor = anchor;
                             if let Some(block) = reader.blocks().get(reader.anchor.block) {
-                                reader.anchor.cut = cosmic_epub::pagination::normalize_cut(
+                                reader.anchor.cut = reading_layout::pagination::normalize_cut(
                                     block,
                                     reader.anchor.cut,
                                 );
@@ -1218,7 +1241,7 @@ mod tests {
         std::fs::write(&document, "![picture](../image.svg)").unwrap();
         let (blocks, _, _, _) = load_initial(&document, DiagramPalette::default()).unwrap();
         assert!(blocks.iter().any(
-            |b| matches!(b, epub::ContentBlock::Svg { content, .. } if content.contains("<svg"))
+            |b| matches!(b, reading_layout::ContentBlock::Svg { content, .. } if content.contains("<svg"))
         ));
     }
 
@@ -1255,7 +1278,7 @@ mod tests {
         reader.anchor.block = saved.0.min(reader.blocks().len().saturating_sub(1));
         reader.anchor.cut.child = saved.1;
         reader.anchor.cut.char_offset = saved.2;
-        reader.anchor.cut = cosmic_epub::pagination::normalize_cut(
+        reader.anchor.cut = reading_layout::pagination::normalize_cut(
             &reader.blocks()[reader.anchor.block],
             reader.anchor.cut,
         );
@@ -1263,7 +1286,7 @@ mod tests {
             reader.anchor,
             PageAnchor {
                 block: 0,
-                cut: cosmic_epub::pagination::BlockCut {
+                cut: reading_layout::pagination::BlockCut {
                     child: 0,
                     char_offset: 11
                 },
@@ -1293,7 +1316,7 @@ mod tests {
             parse_document(&document, &source, true, DiagramPalette::default()).unwrap();
         server.join().unwrap();
         assert!(blocks.iter().any(
-            |b| matches!(b, epub::ContentBlock::Svg { content, .. } if content.contains("<svg"))
+            |b| matches!(b, reading_layout::ContentBlock::Svg { content, .. } if content.contains("<svg"))
         ));
     }
 
@@ -1313,7 +1336,7 @@ mod tests {
         .unwrap();
         let (blocks, remote, _, _) = load_initial(&document, DiagramPalette::default()).unwrap();
         assert!(remote);
-        assert!(blocks.iter().any(|b| matches!(b, epub::ContentBlock::Paragraph { text, .. } if text.contains("Readable text"))));
+        assert!(blocks.iter().any(|b| matches!(b, reading_layout::ContentBlock::Paragraph { text, .. } if text.contains("Readable text"))));
         assert_eq!(
             listener.accept().unwrap_err().kind(),
             std::io::ErrorKind::WouldBlock
@@ -1348,34 +1371,34 @@ mod tests {
         assert!(
             blocks
                 .iter()
-                .any(|b| matches!(b, epub::ContentBlock::Heading { .. }))
+                .any(|b| matches!(b, reading_layout::ContentBlock::Heading { .. }))
         );
         assert!(
             blocks
                 .iter()
-                .any(|b| matches!(b, epub::ContentBlock::Table { .. }))
+                .any(|b| matches!(b, reading_layout::ContentBlock::Table { .. }))
         );
         assert!(
             blocks
                 .iter()
-                .any(|b| matches!(b, epub::ContentBlock::Preformatted { .. }))
+                .any(|b| matches!(b, reading_layout::ContentBlock::Preformatted { .. }))
         );
         assert!(
             blocks
                 .iter()
-                .any(|b| matches!(b, epub::ContentBlock::BlockQuote { .. }))
+                .any(|b| matches!(b, reading_layout::ContentBlock::BlockQuote { .. }))
         );
         assert!(
             blocks
                 .iter()
-                .any(|b| matches!(b, epub::ContentBlock::OrderedList { .. }))
+                .any(|b| matches!(b, reading_layout::ContentBlock::OrderedList { .. }))
         );
-        assert!(blocks.iter().any(|b| matches!(b, epub::ContentBlock::UnorderedList { items } if items.iter().any(|item| item.text.contains('☑')))));
-        assert!(blocks.iter().any(|b| matches!(b, epub::ContentBlock::BlockQuote { children } if children.iter().any(|child| matches!(child, epub::ContentBlock::UnorderedList { items } if items.iter().any(|item| item.text.contains("Nested item")))))));
+        assert!(blocks.iter().any(|b| matches!(b, reading_layout::ContentBlock::UnorderedList { items } if items.iter().any(|item| item.text.contains('☑')))));
+        assert!(blocks.iter().any(|b| matches!(b, reading_layout::ContentBlock::BlockQuote { children } if children.iter().any(|child| matches!(child, reading_layout::ContentBlock::UnorderedList { items } if items.iter().any(|item| item.text.contains("Nested item")))))));
         assert!(
             blocks
                 .iter()
-                .any(|b| matches!(b, epub::ContentBlock::HorizontalRule))
+                .any(|b| matches!(b, reading_layout::ContentBlock::HorizontalRule))
         );
     }
 

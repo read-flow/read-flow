@@ -10,8 +10,8 @@ use cosmic::iced::alignment::Horizontal;
 use cosmic::iced::alignment::Vertical;
 use cosmic::theme;
 use cosmic::widget;
-use epub::ContentBlock;
 
+use crate::ContentBlock;
 use crate::measure::BlockMeasurer;
 use crate::pagination::BlockCut;
 use crate::pagination::PageAnchor;
