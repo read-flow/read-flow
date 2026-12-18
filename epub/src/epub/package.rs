@@ -5,11 +5,11 @@ use quick_xml::XmlVersion;
 use quick_xml::events::Event;
 
 use super::decode_lossy;
-use crate::content::resolve_href;
 use crate::domain::metadata::DocumentMetadata;
 use crate::domain::spine::SpineItem;
 use crate::error::EpubError;
 use crate::error::Result;
+use crate::paths::resolve_href;
 
 #[derive(Clone, Debug)]
 pub struct ManifestItem {

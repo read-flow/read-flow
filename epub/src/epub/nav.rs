@@ -3,9 +3,9 @@ use quick_xml::XmlVersion;
 use quick_xml::events::Event;
 
 use super::decode_lossy;
-use crate::content::base_dir;
-use crate::content::resolve_href;
 use crate::domain::nav::NavEntry;
+use crate::paths::base_dir;
+use crate::paths::resolve_href;
 
 /// Parse an EPUB3 Navigation Document (`nav.xhtml`) and return an ordered list
 /// of nav entries with labels, full hrefs (including fragments), and nesting depth.

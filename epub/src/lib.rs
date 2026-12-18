@@ -2,6 +2,7 @@ pub mod content;
 pub mod domain;
 pub mod epub;
 pub mod error;
+mod paths;
 
 pub use content::BlockStyle;
 pub use content::ContentBlock;

@@ -13,6 +13,7 @@ rendering engines · native COSMIC integration.
 epub/src/
 ├── lib.rs
 ├── error.rs
+├── paths.rs              # base_dir, resolve_href (zip path helpers)
 ├── content/
 │   ├── block.rs          # ContentBlock, TextSpan, BlockStyle, ListItem, TableCell
 │   ├── parser/           # html5ever → Vec<ContentBlock> (classify, start/end tags, state)
