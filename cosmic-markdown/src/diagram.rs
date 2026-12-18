@@ -66,6 +66,14 @@ impl DiagramPalette {
         let accent = hex(self.accent);
 
         let mut theme = mermaid_rs_renderer::Theme::modern();
+        // The default font list names families that only some systems have
+        // (DejaVu Sans, Liberation Sans), so diagram text would differ between
+        // machines. Use the COSMIC interface font, which the app and the
+        // golden tests both load.
+        theme.font_family = format!(
+            "'{}', sans-serif",
+            cosmic::cosmic_theme::DEFAULT_FONT_FAMILY
+        );
         theme.background = background.clone();
         theme.edge_label_background = background.clone();
         theme.primary_color = surface.clone();

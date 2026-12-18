@@ -524,8 +524,7 @@ mod tests {
     #[tokio::test]
     async fn mermaid_diagram_dark_golden() {
         cosmic_golden::init();
-        let palette =
-            crate::diagram::DiagramPalette::from_cosmic(cosmic::theme::system_dark().cosmic());
+        let palette = crate::diagram::DiagramPalette::from_cosmic(cosmic::Theme::dark().cosmic());
         let blocks = crate::parse_with_palette(
             "```mermaid\nflowchart LR\nA[Start] --> B[End]\n```",
             palette,
@@ -539,8 +538,7 @@ mod tests {
     #[tokio::test]
     async fn plantuml_diagram_dark_golden() {
         cosmic_golden::init();
-        let palette =
-            crate::diagram::DiagramPalette::from_cosmic(cosmic::theme::system_dark().cosmic());
+        let palette = crate::diagram::DiagramPalette::from_cosmic(cosmic::Theme::dark().cosmic());
         let blocks = crate::parse_with_palette(
             "```plantuml\nAlice -> Bob: hello\nBob --> Alice: hi\n```",
             palette,

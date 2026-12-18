@@ -22,8 +22,28 @@ pub(crate) fn render(source: &str, palette: &DiagramPalette) -> Result<Vec<Strin
     plantuml_rs::render_svg(&source, &options)
         .map_err(|diagnostic| diagnostic.to_string())?
         .into_iter()
-        .map(|artifact| String::from_utf8(artifact.bytes).map_err(|error| error.to_string()))
+        .map(|artifact| {
+            String::from_utf8(artifact.bytes)
+                .map(pin_interface_font)
+                .map_err(|error| error.to_string())
+        })
         .collect()
+}
+
+/// plantuml-rs sets every text run to `Liberation Sans`, which only some
+/// systems have. Elsewhere the text falls back to whatever face is installed,
+/// often a serif one. Replace the family with the COSMIC interface font.
+///
+/// Known limitation: this rewrites the SVG text. The proper fix is a font
+/// family setting in `plantuml_rs::Presentation`.
+fn pin_interface_font(svg: String) -> String {
+    svg.replace(
+        "font-family=\"Liberation Sans\"",
+        &format!(
+            "font-family=\"'{}', sans-serif\"",
+            cosmic::cosmic_theme::DEFAULT_FONT_FAMILY
+        ),
+    )
 }
 
 fn with_diagram_markers(source: &str) -> String {
@@ -61,6 +81,13 @@ mod tests {
         let svgs = render("Alice -> Bob: hello", &DiagramPalette::default()).unwrap();
         assert_eq!(svgs.len(), 1);
         assert!(svgs[0].contains("<svg"));
+    }
+
+    #[test]
+    fn text_uses_the_interface_font() {
+        let svgs = render("Alice -> Bob: hello", &DiagramPalette::default()).unwrap();
+        assert!(!svgs[0].contains("Liberation Sans"));
+        assert!(svgs[0].contains("font-family=\"'Open Sans', sans-serif\""));
     }
 
     #[test]
