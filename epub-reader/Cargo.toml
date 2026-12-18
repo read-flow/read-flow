@@ -8,12 +8,12 @@ repository = "https://github.com/read-flow/read-flow"
 
 [dependencies]
 cosmic-epub = { path = "../cosmic-epub" }
-cosmic-reader-layout = { path = "../cosmic-reader-layout" }
+cosmic-reader-layout.workspace = true
 i18n-embed = { workspace = true, features = ["fluent-system", "desktop-requester"] }
 i18n-embed-fl.workspace = true
 libcosmic = { workspace = true, features = ["about", "wgpu"] }
 open.workspace = true
-cosmic-reader-widgets = { path = "../cosmic-reader-widgets" }
+cosmic-reader-widgets.workspace = true
 rfd.workspace = true
 rust-embed.workspace = true
 sha2.workspace = true

@@ -6,7 +6,7 @@ rust-version.workspace = true
 license = "MIT"
 
 [dependencies]
-cosmic-reader-layout = { path = "../cosmic-reader-layout" }
+cosmic-reader-layout.workspace = true
 libcosmic.workspace = true
 markdown = "1.0.0"
 mermaid-rs-renderer = { version = "0.3.1", default-features = false }

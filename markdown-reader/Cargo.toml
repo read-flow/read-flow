@@ -8,7 +8,7 @@ repository = "https://github.com/read-flow/read-flow"
 
 [dependencies]
 cosmic-markdown = { path = "../cosmic-markdown" }
-cosmic-reader-layout = { path = "../cosmic-reader-layout" }
+cosmic-reader-layout.workspace = true
 i18n-embed = { workspace = true, features = ["fluent-system", "desktop-requester"] }
 i18n-embed-fl.workspace = true
 libcosmic = { workspace = true, features = ["about", "wgpu"] }
@@ -16,7 +16,7 @@ open.workspace = true
 percent-encoding = "2"
 reqwest = { workspace = true, features = ["blocking", "rustls"] }
 rfd.workspace = true
-cosmic-reader-widgets = { path = "../cosmic-reader-widgets" }
+cosmic-reader-widgets.workspace = true
 rust-embed.workspace = true
 sha2.workspace = true
 tokio = { workspace = true, features = ["rt"] }

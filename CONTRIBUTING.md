@@ -49,10 +49,10 @@ For faster iteration, disable LTO in the release profile, install the
 | `core/`      | `read-flow-core`    | Core library: SQLite, scanning, tagging, Axum REST API. **AGPL-3.0-or-later**. |
 | `provider/`  | `provider`          | Dependency-injection / observable-cache library. MIT.         |
 | `epub/`      | `epub`              | EPUB3 container parsing. MIT.                                 |
-| `cosmic-reader-layout/` | `cosmic-reader-layout` | HTML→content parsing, pagination and page view for the readers. MIT. |
+| (external) | `cosmic-reader-layout` | HTML→content parsing, pagination and page view for the readers. In [read-flow/cosmic-reader-kit](https://github.com/read-flow/cosmic-reader-kit). MIT. |
 | `cosmic-epub/` | `cosmic-epub`     | EPUB chapter loading and the EPUB reader widget. MIT.         |
 | `epub-reader/` | `cosmic-epub-reader` | Standalone COSMIC EPUB reader. MIT.                         |
-| `cosmic-reader-widgets/`   | `cosmic-reader-widgets` | Shared desktop UI widgets. MIT.                               |
+| (external) | `cosmic-reader-widgets` | Shared desktop UI widgets. In [read-flow/cosmic-reader-kit](https://github.com/read-flow/cosmic-reader-kit). MIT. |
 | `pwa/`       | `read-flow-pwa`     | SvelteKit + TypeScript web app. MIT.                          |
 
 See [`NOTICE`](NOTICE) for the full licensing breakdown and third-party attribution.

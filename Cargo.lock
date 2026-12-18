@@ -1515,9 +1515,9 @@ dependencies = [
 
 [[package]]
 name = "cosmic-reader-layout"
-version = "0.8.0"
+version = "0.1.0"
+source = "git+https://github.com/read-flow/cosmic-reader-kit?rev=fe12203ecbf66f5445faf086c620556e61ccfb2d#fe12203ecbf66f5445faf086c620556e61ccfb2d"
 dependencies = [
- "assert4rs",
  "base64 0.23.1",
  "cosmic-text",
  "futures",
@@ -1527,16 +1527,14 @@ dependencies = [
  "libcosmic",
  "quick-xml 0.42.0",
  "regex",
- "rstest",
 ]
 
 [[package]]
 name = "cosmic-reader-widgets"
-version = "0.8.0"
+version = "0.1.0"
+source = "git+https://github.com/read-flow/cosmic-reader-kit?rev=fe12203ecbf66f5445faf086c620556e61ccfb2d#fe12203ecbf66f5445faf086c620556e61ccfb2d"
 dependencies = [
- "cosmic-golden",
  "libcosmic",
- "rstest",
 ]
 
 [[package]]

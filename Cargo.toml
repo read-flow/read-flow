@@ -9,8 +9,6 @@ members = [
     "epub-reader",
     "features/fixtures",
     "provider",
-    "cosmic-reader-layout",
-    "cosmic-reader-widgets",
 ]
 resolver = "3"
 
@@ -27,6 +25,8 @@ base64 = "0.23.1"
 clap = "4.6.9"
 directories = "6"
 cosmic-golden = { git = "https://github.com/peterpaul/cosmic-golden-test.git", tag = "0.7.0" }
+cosmic-reader-layout = { git = "https://github.com/read-flow/cosmic-reader-kit", rev = "fe12203ecbf66f5445faf086c620556e61ccfb2d" }
+cosmic-reader-widgets = { git = "https://github.com/read-flow/cosmic-reader-kit", rev = "fe12203ecbf66f5445faf086c620556e61ccfb2d" }
 cosmic-text = { git = "https://github.com/pop-os/cosmic-text.git", tag = "0.19.0" }
 cucumber = "0.23"
 sha2 = "0.11"

@@ -18,7 +18,7 @@
 # unacknowledged missing surfaces. See that file for the exact policy.
 #
 # Surface → scanned tree:
-#   cosmic → cosmic/src (+ cosmic-reader-widgets/src)   pwa → pwa/src   rest → core/src
+#   cosmic → cosmic/src   pwa → pwa/src   rest → core/src
 
 # ── Library / document list ────────────────────────────────────────────────
 

@@ -39,7 +39,7 @@ screenshot-tool = ["dep:cosmic-golden", "dep:tempfile"]
 
 [dependencies]
 cosmic-epub = { path = "../cosmic-epub" }
-cosmic-reader-layout = { path = "../cosmic-reader-layout" }
+cosmic-reader-layout.workspace = true
 anyhow.workspace = true
 async-trait.workspace = true
 clap = { workspace = true, features = ["derive"] }
@@ -72,7 +72,7 @@ tempfile = { workspace = true, optional = true }
 epub = { path = "../epub" }
 provider = { path = "../provider" }
 read-flow-core = { path = "../core", default-features = false, features = ["server"] }
-cosmic-reader-widgets = { path = "../cosmic-reader-widgets" }
+cosmic-reader-widgets.workspace = true
 
 [dependencies.libcosmic]
 workspace = true
