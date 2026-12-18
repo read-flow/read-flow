@@ -1,7 +1,7 @@
 //! EPUB chapter loading and a reusable libcosmic reading surface.
 //!
 //! Use [`reader::Reader`] for a paginated book with chapter navigation and a
-//! restorable position, or [`reading_layout::page_view::PageView`] in a host that manages its
+//! restorable position, or [`cosmic_reader_layout::page_view::PageView`] in a host that manages its
 //! own reader state. Hosts supply persistence and handle view messages.
 
 pub mod reader;
@@ -11,13 +11,13 @@ use std::path::Path;
 use std::sync::Arc;
 
 use cosmic::widget;
+use cosmic_reader_layout::ContentBlock;
+use cosmic_reader_layout::InlineImageHandles;
+use cosmic_reader_layout::StyleSheet;
+use cosmic_reader_layout::collect_image_handles;
+use cosmic_reader_layout::collect_inline_image_handles;
 use epub::Document as _;
 use epub::EpubDocument;
-use reading_layout::ContentBlock;
-use reading_layout::InlineImageHandles;
-use reading_layout::StyleSheet;
-use reading_layout::collect_image_handles;
-use reading_layout::collect_inline_image_handles;
 
 #[derive(Clone, Debug)]
 pub struct EpubChapter {
@@ -120,12 +120,13 @@ fn resolve_svg_blocks(blocks: &mut Vec<ContentBlock>, chapter_href: &str, doc: &
     for block in blocks {
         match block {
             ContentBlock::Svg { content, .. } => {
-                *content = reading_layout::content::resolve_svg_images(
+                *content = cosmic_reader_layout::content::resolve_svg_images(
                     content,
                     chapter_href,
                     &mut |img_path| match doc.resolve_resource(img_path) {
                         Ok(img_data) => {
-                            let media_type = reading_layout::content::guess_media_type(img_path);
+                            let media_type =
+                                cosmic_reader_layout::content::guess_media_type(img_path);
                             Some((img_data, media_type))
                         }
                         Err(e) => {
@@ -209,21 +210,21 @@ fn parse_chapter(
 ) -> (Vec<ContentBlock>, Vec<Vec<u32>>, String) {
     let raw_html = String::from_utf8_lossy(data).into_owned();
     let stylesheet = load_chapter_stylesheets(&raw_html, href, doc);
-    let (mut blocks, block_paths) =
-        reading_layout::content::parse_xhtml_with_paths(data, href, &stylesheet, &mut |img_path| {
-            match doc.resolve_resource(img_path) {
-                Ok(img_data) => Some((
-                    img_data,
-                    reading_layout::content::guess_media_type(img_path),
-                )),
-                Err(error) => {
-                    tracing::info!(
-                        "image resource not found in chapter {href}: {img_path} ({error})"
-                    );
-                    None
-                }
+    let (mut blocks, block_paths) = cosmic_reader_layout::content::parse_xhtml_with_paths(
+        data,
+        href,
+        &stylesheet,
+        &mut |img_path| match doc.resolve_resource(img_path) {
+            Ok(img_data) => Some((
+                img_data,
+                cosmic_reader_layout::content::guess_media_type(img_path),
+            )),
+            Err(error) => {
+                tracing::info!("image resource not found in chapter {href}: {img_path} ({error})");
+                None
             }
-        });
+        },
+    );
     resolve_svg_blocks(&mut blocks, href, doc);
     (blocks, block_paths, raw_html)
 }
@@ -232,7 +233,7 @@ fn parse_chapter(
 /// from XHTML and load/parse them into a merged `StyleSheet`.
 fn load_chapter_stylesheets(xhtml: &str, chapter_href: &str, doc: &EpubDocument) -> StyleSheet {
     let mut stylesheet = StyleSheet::empty();
-    let base = reading_layout::content::base_dir(chapter_href);
+    let base = cosmic_reader_layout::content::base_dir(chapter_href);
 
     // Extract linked external stylesheets: <link rel="stylesheet" href="..." />
     for segment in xhtml.split("<link") {
@@ -247,11 +248,11 @@ fn load_chapter_stylesheets(xhtml: &str, chapter_href: &str, doc: &EpubDocument)
         let href = extract_attr_value(tag_content, "href");
         let Some(href) = href else { continue };
 
-        let resolved = reading_layout::content::resolve_href(base, href);
+        let resolved = cosmic_reader_layout::content::resolve_href(base, href);
         match doc.resolve_resource(&resolved) {
             Ok(css_data) => {
                 let css_text = String::from_utf8_lossy(&css_data);
-                let sheet = reading_layout::content::parse_css(&css_text);
+                let sheet = cosmic_reader_layout::content::parse_css(&css_text);
                 stylesheet.merge(sheet);
             }
             Err(e) => {
@@ -274,7 +275,7 @@ fn load_chapter_stylesheets(xhtml: &str, chapter_href: &str, doc: &EpubDocument)
             break;
         };
         let css_text = &xhtml[content_start..content_start + close_pos];
-        let sheet = reading_layout::content::parse_css(css_text);
+        let sheet = cosmic_reader_layout::content::parse_css(css_text);
         stylesheet.merge(sheet);
         search_start = content_start + close_pos + "</style".len();
     }
@@ -315,7 +316,7 @@ mod tests {
 
     #[test]
     fn inline_handles_share_payload_and_remain_stable_for_cloned_spans() {
-        let blocks = reading_layout::content::parse_html_with_image_resolver(
+        let blocks = cosmic_reader_layout::content::parse_html_with_image_resolver(
             b"<p>before <img src='x.png' alt='x'> after</p>",
             &mut |_| Some((vec![1, 2, 3], "image/png".into())),
         );
@@ -342,7 +343,7 @@ mod tests {
         blocks.push(duplicate_block);
         let handles = collect_inline_image_handles(&blocks);
         assert_eq!(handles.len(), 1);
-        let reading_layout::render::BookImage::Raster { handle, .. } = &handles[&key] else {
+        let cosmic_reader_layout::render::BookImage::Raster { handle, .. } = &handles[&key] else {
             panic!("expected raster")
         };
         let cloned_handle = handle.clone();
@@ -353,7 +354,7 @@ mod tests {
         assert_eq!(bytes.as_ptr(), data.as_ptr());
         assert_eq!(
             handles.get(&key).map(|h| match h {
-                reading_layout::render::BookImage::Raster { handle, .. } => handle,
+                cosmic_reader_layout::render::BookImage::Raster { handle, .. } => handle,
                 _ => unreachable!(),
             }),
             Some(&cloned_handle)
@@ -362,7 +363,7 @@ mod tests {
 
     #[test]
     fn inline_svg_handle_is_reused() {
-        let blocks = reading_layout::content::parse_html_with_image_resolver(
+        let blocks = cosmic_reader_layout::content::parse_html_with_image_resolver(
             b"<p>A <img src='x.svg' alt='x'> B</p>",
             &mut |_| Some((b"<svg viewBox='0 0 3 2'/>".to_vec(), "image/svg+xml".into())),
         );
@@ -372,13 +373,13 @@ mod tests {
         let image = spans.iter().find_map(|span| span.image.as_ref()).unwrap();
         let key = image.data.as_ref().unwrap().as_ptr() as usize;
         let handles = collect_inline_image_handles(&blocks);
-        let reading_layout::render::BookImage::Svg(handle) = &handles[&key] else {
+        let cosmic_reader_layout::render::BookImage::Svg(handle) = &handles[&key] else {
             panic!("expected svg")
         };
         let cloned = handle.clone();
         assert_eq!(handle, &cloned);
         assert!(
-            matches!(handles.get(&key), Some(reading_layout::render::BookImage::Svg(cached)) if cached == &cloned)
+            matches!(handles.get(&key), Some(cosmic_reader_layout::render::BookImage::Svg(cached)) if cached == &cloned)
         );
     }
 
@@ -386,10 +387,10 @@ mod tests {
     fn split_nested_list_locators_resolve_to_the_original_block() {
         let html =
             b"<html><body><ol><li>one<ul><li>nested</li></ul></li><li>two</li></ol></body></html>";
-        let (blocks, paths) = reading_layout::content::parse_xhtml_with_paths(
+        let (blocks, paths) = cosmic_reader_layout::content::parse_xhtml_with_paths(
             html,
             "chapter.xhtml",
-            &reading_layout::StyleSheet::empty(),
+            &cosmic_reader_layout::StyleSheet::empty(),
             &mut |_| None,
         );
         let chapter = EpubChapter::new(
@@ -408,10 +409,10 @@ mod tests {
     #[test]
     fn locator_of_a_paragraph_split_around_a_large_image_resolves_to_its_first_part() {
         let html = b"<html><body><p>Intro</p><p>Before <img src='big.svg' alt='big'/> after</p></body></html>";
-        let (blocks, paths) = reading_layout::content::parse_xhtml_with_paths(
+        let (blocks, paths) = cosmic_reader_layout::content::parse_xhtml_with_paths(
             html,
             "chapter.xhtml",
-            &reading_layout::StyleSheet::empty(),
+            &cosmic_reader_layout::StyleSheet::empty(),
             &mut |_| {
                 Some((
                     b"<svg width='400' height='300'/>".to_vec(),
@@ -467,7 +468,7 @@ mod tests {
     /// until the showcase EPUB shows it too.
     fn content_kinds(blocks: &[ContentBlock]) -> Vec<&'static str> {
         let has_inline_image =
-            |spans: &[reading_layout::TextSpan]| spans.iter().any(|s| s.image.is_some());
+            |spans: &[cosmic_reader_layout::TextSpan]| spans.iter().any(|s| s.image.is_some());
         blocks
             .iter()
             .flat_map(|block| match block {

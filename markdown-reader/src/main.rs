@@ -29,13 +29,13 @@ use cosmic::widget::menu;
 use cosmic_markdown::diagram::DiagramPalette;
 use cosmic_markdown::reader::Reader;
 use cosmic_markdown::reader::ReaderMessage;
-use read_flow_widgets::NavTree;
-use read_flow_widgets::nav_items_from_depths;
-use reading_layout::page_view::DualPageMode;
-use reading_layout::page_view::PageViewMessage;
-use reading_layout::pagination::PageAnchor;
-use reading_layout::render::BookImage;
-use reading_layout::render::RenderMessage;
+use cosmic_reader_layout::page_view::DualPageMode;
+use cosmic_reader_layout::page_view::PageViewMessage;
+use cosmic_reader_layout::pagination::PageAnchor;
+use cosmic_reader_layout::render::BookImage;
+use cosmic_reader_layout::render::RenderMessage;
+use cosmic_reader_widgets::NavTree;
+use cosmic_reader_widgets::nav_items_from_depths;
 use sha2::Digest;
 use sha2::Sha256;
 
@@ -49,7 +49,7 @@ enum Message {
         Option<String>,
         Result<
             (
-                Vec<reading_layout::ContentBlock>,
+                Vec<cosmic_reader_layout::ContentBlock>,
                 bool,
                 String,
                 Option<MigrationData>,
@@ -57,7 +57,7 @@ enum Message {
             String,
         >,
     ),
-    ImagesLoaded(u64, Result<Vec<reading_layout::ContentBlock>, String>),
+    ImagesLoaded(u64, Result<Vec<cosmic_reader_layout::ContentBlock>, String>),
     SystemThemeChanged,
     Reader(ReaderMessage),
     ScrollInput,
@@ -181,7 +181,7 @@ fn write_position(
 }
 
 type MigrationData = (
-    Vec<reading_layout::ContentBlock>,
+    Vec<cosmic_reader_layout::ContentBlock>,
     cosmic_markdown::migration::ImageOrigins,
     cosmic_markdown::migration::ImageOrigins,
 );
@@ -194,7 +194,7 @@ fn parse_document(
     source: &str,
     fetch_remote: bool,
     diagrams: DiagramPalette,
-) -> Result<(Vec<reading_layout::ContentBlock>, bool), String> {
+) -> Result<(Vec<cosmic_reader_layout::ContentBlock>, bool), String> {
     parse_document_inner(path, source, fetch_remote, false, diagrams)
         .map(|(blocks, remote, _)| (blocks, remote))
 }
@@ -207,7 +207,7 @@ fn parse_document_inner(
     diagrams: DiagramPalette,
 ) -> Result<
     (
-        Vec<reading_layout::ContentBlock>,
+        Vec<cosmic_reader_layout::ContentBlock>,
         bool,
         Option<MigrationData>,
     ),
@@ -250,7 +250,7 @@ fn parse_document_inner(
             }
             (
                 bytes,
-                mime.unwrap_or_else(|| reading_layout::content::guess_media_type(url.path())),
+                mime.unwrap_or_else(|| cosmic_reader_layout::content::guess_media_type(url.path())),
             )
         } else if url.scheme() == "file" {
             let file = std::fs::File::open(url.to_file_path().ok()?).ok()?;
@@ -261,7 +261,10 @@ fn parse_document_inner(
             if bytes.len() > 10 * 1024 * 1024 {
                 return None;
             }
-            (bytes, reading_layout::content::guess_media_type(url.path()))
+            (
+                bytes,
+                cosmic_reader_layout::content::guess_media_type(url.path()),
+            )
         } else {
             return None;
         };
@@ -287,7 +290,7 @@ fn load_initial(
     diagrams: DiagramPalette,
 ) -> Result<
     (
-        Vec<reading_layout::ContentBlock>,
+        Vec<cosmic_reader_layout::ContentBlock>,
         bool,
         String,
         Option<MigrationData>,
@@ -746,7 +749,7 @@ impl Application for App {
                     {
                         let saved = PageAnchor {
                             block,
-                            cut: reading_layout::pagination::BlockCut { child, char_offset },
+                            cut: cosmic_reader_layout::pagination::BlockCut { child, char_offset },
                         };
                         let anchor = if legacy {
                             migration
@@ -766,7 +769,7 @@ impl Application for App {
                         if let Some(anchor) = anchor {
                             reader.anchor = anchor;
                             if let Some(block) = reader.blocks().get(reader.anchor.block) {
-                                reader.anchor.cut = reading_layout::pagination::normalize_cut(
+                                reader.anchor.cut = cosmic_reader_layout::pagination::normalize_cut(
                                     block,
                                     reader.anchor.cut,
                                 );
@@ -1241,7 +1244,7 @@ mod tests {
         std::fs::write(&document, "![picture](../image.svg)").unwrap();
         let (blocks, _, _, _) = load_initial(&document, DiagramPalette::default()).unwrap();
         assert!(blocks.iter().any(
-            |b| matches!(b, reading_layout::ContentBlock::Svg { content, .. } if content.contains("<svg"))
+            |b| matches!(b, cosmic_reader_layout::ContentBlock::Svg { content, .. } if content.contains("<svg"))
         ));
     }
 
@@ -1278,7 +1281,7 @@ mod tests {
         reader.anchor.block = saved.0.min(reader.blocks().len().saturating_sub(1));
         reader.anchor.cut.child = saved.1;
         reader.anchor.cut.char_offset = saved.2;
-        reader.anchor.cut = reading_layout::pagination::normalize_cut(
+        reader.anchor.cut = cosmic_reader_layout::pagination::normalize_cut(
             &reader.blocks()[reader.anchor.block],
             reader.anchor.cut,
         );
@@ -1286,7 +1289,7 @@ mod tests {
             reader.anchor,
             PageAnchor {
                 block: 0,
-                cut: reading_layout::pagination::BlockCut {
+                cut: cosmic_reader_layout::pagination::BlockCut {
                     child: 0,
                     char_offset: 11
                 },
@@ -1316,7 +1319,7 @@ mod tests {
             parse_document(&document, &source, true, DiagramPalette::default()).unwrap();
         server.join().unwrap();
         assert!(blocks.iter().any(
-            |b| matches!(b, reading_layout::ContentBlock::Svg { content, .. } if content.contains("<svg"))
+            |b| matches!(b, cosmic_reader_layout::ContentBlock::Svg { content, .. } if content.contains("<svg"))
         ));
     }
 
@@ -1336,7 +1339,7 @@ mod tests {
         .unwrap();
         let (blocks, remote, _, _) = load_initial(&document, DiagramPalette::default()).unwrap();
         assert!(remote);
-        assert!(blocks.iter().any(|b| matches!(b, reading_layout::ContentBlock::Paragraph { text, .. } if text.contains("Readable text"))));
+        assert!(blocks.iter().any(|b| matches!(b, cosmic_reader_layout::ContentBlock::Paragraph { text, .. } if text.contains("Readable text"))));
         assert_eq!(
             listener.accept().unwrap_err().kind(),
             std::io::ErrorKind::WouldBlock
@@ -1371,34 +1374,34 @@ mod tests {
         assert!(
             blocks
                 .iter()
-                .any(|b| matches!(b, reading_layout::ContentBlock::Heading { .. }))
+                .any(|b| matches!(b, cosmic_reader_layout::ContentBlock::Heading { .. }))
         );
         assert!(
             blocks
                 .iter()
-                .any(|b| matches!(b, reading_layout::ContentBlock::Table { .. }))
+                .any(|b| matches!(b, cosmic_reader_layout::ContentBlock::Table { .. }))
         );
         assert!(
             blocks
                 .iter()
-                .any(|b| matches!(b, reading_layout::ContentBlock::Preformatted { .. }))
+                .any(|b| matches!(b, cosmic_reader_layout::ContentBlock::Preformatted { .. }))
         );
         assert!(
             blocks
                 .iter()
-                .any(|b| matches!(b, reading_layout::ContentBlock::BlockQuote { .. }))
+                .any(|b| matches!(b, cosmic_reader_layout::ContentBlock::BlockQuote { .. }))
         );
         assert!(
             blocks
                 .iter()
-                .any(|b| matches!(b, reading_layout::ContentBlock::OrderedList { .. }))
+                .any(|b| matches!(b, cosmic_reader_layout::ContentBlock::OrderedList { .. }))
         );
-        assert!(blocks.iter().any(|b| matches!(b, reading_layout::ContentBlock::UnorderedList { items } if items.iter().any(|item| item.text.contains('☑')))));
-        assert!(blocks.iter().any(|b| matches!(b, reading_layout::ContentBlock::BlockQuote { children } if children.iter().any(|child| matches!(child, reading_layout::ContentBlock::UnorderedList { items } if items.iter().any(|item| item.text.contains("Nested item")))))));
+        assert!(blocks.iter().any(|b| matches!(b, cosmic_reader_layout::ContentBlock::UnorderedList { items } if items.iter().any(|item| item.text.contains('☑')))));
+        assert!(blocks.iter().any(|b| matches!(b, cosmic_reader_layout::ContentBlock::BlockQuote { children } if children.iter().any(|child| matches!(child, cosmic_reader_layout::ContentBlock::UnorderedList { items } if items.iter().any(|item| item.text.contains("Nested item")))))));
         assert!(
             blocks
                 .iter()
-                .any(|b| matches!(b, reading_layout::ContentBlock::HorizontalRule))
+                .any(|b| matches!(b, cosmic_reader_layout::ContentBlock::HorizontalRule))
         );
     }
 

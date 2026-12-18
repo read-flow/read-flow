@@ -10,23 +10,23 @@ use cosmic::Element;
 use cosmic::iced::font;
 use cosmic::theme;
 use cosmic::widget;
+use cosmic_reader_layout::measure::BlockMeasurer;
+use cosmic_reader_layout::page_view::DualPageMode;
+use cosmic_reader_layout::page_view::PageView;
+use cosmic_reader_layout::page_view::PageViewMessage;
+use cosmic_reader_layout::page_view::page_text_size;
+use cosmic_reader_layout::pagination::BlockCut;
+use cosmic_reader_layout::pagination::PageAnchor;
+use cosmic_reader_layout::pagination::PageTurn;
+use cosmic_reader_layout::pagination::PaginationLayout;
+use cosmic_reader_layout::pagination::last_spread;
+use cosmic_reader_layout::pagination::page_turn;
+use cosmic_reader_layout::pagination::paginate_blocks;
+use cosmic_reader_layout::render::BlockHighlight;
+use cosmic_reader_layout::render::RenderContext;
 use epub::EpubDocument;
 use epub::Locator;
 use epub::NavEntry;
-use reading_layout::measure::BlockMeasurer;
-use reading_layout::page_view::DualPageMode;
-use reading_layout::page_view::PageView;
-use reading_layout::page_view::PageViewMessage;
-use reading_layout::page_view::page_text_size;
-use reading_layout::pagination::BlockCut;
-use reading_layout::pagination::PageAnchor;
-use reading_layout::pagination::PageTurn;
-use reading_layout::pagination::PaginationLayout;
-use reading_layout::pagination::last_spread;
-use reading_layout::pagination::page_turn;
-use reading_layout::pagination::paginate_blocks;
-use reading_layout::render::BlockHighlight;
-use reading_layout::render::RenderContext;
 
 use crate::EpubChapter;
 use crate::load_epub_chapters;
@@ -39,7 +39,7 @@ pub struct Position {
     pub block: usize,
     pub cut: BlockCut,
     /// Whether `cut` counts characters as positions saved before inline
-    /// images did: without the images (see [`reading_layout::pagination::legacy_image_cut`]).
+    /// images did: without the images (see [`cosmic_reader_layout::pagination::legacy_image_cut`]).
     pub legacy_image_offsets: bool,
 }
 
@@ -149,11 +149,13 @@ impl Reader {
             };
             if let Some(block) = chapter.blocks().get(reader.anchor.block) {
                 if position.legacy_image_offsets {
-                    reader.anchor.cut =
-                        reading_layout::pagination::legacy_image_cut(block, reader.anchor.cut);
+                    reader.anchor.cut = cosmic_reader_layout::pagination::legacy_image_cut(
+                        block,
+                        reader.anchor.cut,
+                    );
                 }
                 reader.anchor.cut =
-                    reading_layout::pagination::normalize_cut(block, reader.anchor.cut);
+                    cosmic_reader_layout::pagination::normalize_cut(block, reader.anchor.cut);
             }
         }
         reader
@@ -217,8 +219,8 @@ impl Reader {
         let resolved = if href.starts_with('#') {
             format!("{}{href}", chapter.href)
         } else {
-            reading_layout::content::resolve_href(
-                reading_layout::content::base_dir(&chapter.href),
+            cosmic_reader_layout::content::resolve_href(
+                cosmic_reader_layout::content::base_dir(&chapter.href),
                 href,
             )
         };
@@ -363,7 +365,7 @@ impl Reader {
 
 #[cfg(test)]
 mod tests {
-    use reading_layout::ContentBlock;
+    use cosmic_reader_layout::ContentBlock;
 
     use super::*;
 

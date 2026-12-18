@@ -9,23 +9,23 @@ use cosmic::iced::Length;
 use cosmic::iced::font;
 use cosmic::theme;
 use cosmic::widget;
-use reading_layout::ContentBlock;
-use reading_layout::measure::BlockMeasurer;
-use reading_layout::page_view::DualPageMode;
-use reading_layout::page_view::PageView;
-use reading_layout::page_view::PageViewMessage;
-use reading_layout::page_view::page_text_size;
-use reading_layout::pagination::BlockCut;
-use reading_layout::pagination::PageAnchor;
-use reading_layout::pagination::PageTurn;
-use reading_layout::pagination::PaginationLayout;
-use reading_layout::pagination::container_child_offset;
-use reading_layout::pagination::page_turn;
-use reading_layout::pagination::paginate_blocks;
-use reading_layout::pagination::render_block_part;
-use reading_layout::pagination::try_split_block;
-use reading_layout::render::BlockHighlight;
-use reading_layout::render::RenderContext;
+use cosmic_reader_layout::ContentBlock;
+use cosmic_reader_layout::measure::BlockMeasurer;
+use cosmic_reader_layout::page_view::DualPageMode;
+use cosmic_reader_layout::page_view::PageView;
+use cosmic_reader_layout::page_view::PageViewMessage;
+use cosmic_reader_layout::page_view::page_text_size;
+use cosmic_reader_layout::pagination::BlockCut;
+use cosmic_reader_layout::pagination::PageAnchor;
+use cosmic_reader_layout::pagination::PageTurn;
+use cosmic_reader_layout::pagination::PaginationLayout;
+use cosmic_reader_layout::pagination::container_child_offset;
+use cosmic_reader_layout::pagination::page_turn;
+use cosmic_reader_layout::pagination::paginate_blocks;
+use cosmic_reader_layout::pagination::render_block_part;
+use cosmic_reader_layout::pagination::try_split_block;
+use cosmic_reader_layout::render::BlockHighlight;
+use cosmic_reader_layout::render::RenderContext;
 
 #[derive(Clone, Debug)]
 pub enum ReaderMessage {
@@ -37,7 +37,7 @@ pub struct Reader {
     blocks: Vec<ContentBlock>,
     heading_titles: Vec<String>,
     handles: HashMap<usize, widget::image::Handle>,
-    inline_image_handles: reading_layout::InlineImageHandles,
+    inline_image_handles: cosmic_reader_layout::InlineImageHandles,
     pub anchor: PageAnchor,
     pub font_size: f32,
     pub spread: DualPageMode,
@@ -72,7 +72,7 @@ fn heading_titles(blocks: &[ContentBlock]) -> Vec<String> {
                     titles.push(text.clone());
                 }
             }
-            if let Some(children) = reading_layout::render::container_children(block) {
+            if let Some(children) = cosmic_reader_layout::render::container_children(block) {
                 collect(children, titles);
             }
         }
@@ -85,8 +85,8 @@ fn heading_titles(blocks: &[ContentBlock]) -> Vec<String> {
 impl Reader {
     pub fn new(blocks: Vec<ContentBlock>) -> Self {
         let mut handles = HashMap::new();
-        reading_layout::collect_image_handles(&blocks, &mut handles);
-        let inline_image_handles = reading_layout::collect_inline_image_handles(&blocks);
+        cosmic_reader_layout::collect_image_handles(&blocks, &mut handles);
+        let inline_image_handles = cosmic_reader_layout::collect_inline_image_handles(&blocks);
         let heading_titles = heading_titles(&blocks);
         Self {
             blocks,
@@ -113,8 +113,8 @@ impl Reader {
     /// Replace document content while retaining the current viewport and settings.
     pub fn replace_blocks(&mut self, blocks: Vec<ContentBlock>) {
         let mut handles = HashMap::new();
-        reading_layout::collect_image_handles(&blocks, &mut handles);
-        self.inline_image_handles = reading_layout::collect_inline_image_handles(&blocks);
+        cosmic_reader_layout::collect_image_handles(&blocks, &mut handles);
+        self.inline_image_handles = cosmic_reader_layout::collect_inline_image_handles(&blocks);
         self.heading_titles = heading_titles(&blocks);
         self.blocks = blocks;
         self.handles = handles;
@@ -128,7 +128,7 @@ impl Reader {
             if let ContentBlock::Heading { level, text, .. } = block {
                 output.push((BlockCut::default(), *level, text));
             }
-            if let Some(children) = reading_layout::render::container_children(block) {
+            if let Some(children) = cosmic_reader_layout::render::container_children(block) {
                 for (index, child) in children.iter().enumerate() {
                     let mut nested = Vec::new();
                     collect(child, &mut nested);
@@ -171,7 +171,7 @@ impl Reader {
             {
                 return Some(BlockCut::default());
             }
-            reading_layout::render::container_children(block)?
+            cosmic_reader_layout::render::container_children(block)?
                 .iter()
                 .enumerate()
                 .find_map(|(index, child)| {
@@ -237,7 +237,12 @@ impl Reader {
         let mut offset = 24.0;
         for (index, block) in self.blocks.iter().enumerate() {
             let end = offset
-                + reading_layout::measure::block_height(&mut measurer, &context, block, width)
+                + cosmic_reader_layout::measure::block_height(
+                    &mut measurer,
+                    &context,
+                    block,
+                    width,
+                )
                 + 8.0;
             if y < end {
                 let cut = try_split_block(
@@ -267,7 +272,8 @@ impl Reader {
             .iter()
             .take(anchor.block)
             .map(|block| {
-                reading_layout::measure::block_height(&mut measurer, &context, block, width) + 8.0
+                cosmic_reader_layout::measure::block_height(&mut measurer, &context, block, width)
+                    + 8.0
             })
             .sum();
         let within = self
@@ -462,10 +468,13 @@ mod tests {
             child: 0,
             char_offset: 1,
         };
-        let normalized = reading_layout::pagination::normalize_cut(&blocks[0], old);
-        let children = reading_layout::render::container_children(&blocks[0]).unwrap();
+        let normalized = cosmic_reader_layout::pagination::normalize_cut(&blocks[0], old);
+        let children = cosmic_reader_layout::render::container_children(&blocks[0]).unwrap();
         assert_eq!(
-            reading_layout::pagination::container_child_cut(&children[0], normalized.char_offset),
+            cosmic_reader_layout::pagination::container_child_cut(
+                &children[0],
+                normalized.char_offset
+            ),
             BlockCut {
                 child: 1,
                 char_offset: 0

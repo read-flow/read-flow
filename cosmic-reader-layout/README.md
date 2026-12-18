@@ -13,7 +13,7 @@ features for other purposes belong in a different crate, if they belong anywhere
 ## Crate layout
 
 ```
-reading-layout/src/
+cosmic-reader-layout/src/
 ├── lib.rs              # re-exports the content types; image-handle collection
 ├── content/
 │   ├── block.rs        # ContentBlock, TextSpan, BlockStyle, ListItem, TableCell

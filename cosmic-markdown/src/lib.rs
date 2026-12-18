@@ -5,8 +5,8 @@ pub mod migration;
 mod plantuml;
 pub mod reader;
 
+use cosmic_reader_layout::ContentBlock;
 use diagram::DiagramPalette;
-use reading_layout::ContentBlock;
 
 /// Parse CommonMark and GitHub-flavored Markdown into the EPUB renderer's blocks.
 /// The host resolves image paths and supplies their bytes and media type.
@@ -27,8 +27,10 @@ pub fn parse_with_palette(
     let mut options = markdown::Options::gfm();
     options.compile.allow_dangerous_html = true;
     let html = markdown::to_html_with_options(source, &options)?;
-    let blocks =
-        reading_layout::content::parse_html_with_image_resolver(html.as_bytes(), resolve_image);
+    let blocks = cosmic_reader_layout::content::parse_html_with_image_resolver(
+        html.as_bytes(),
+        resolve_image,
+    );
     Ok(render_diagrams(blocks, &diagrams))
 }
 
@@ -57,11 +59,11 @@ pub fn parse_with_legacy(
             .clone()
     };
     let (legacy, legacy_images) =
-        reading_layout::content::parse_legacy_markdown_html_with_image_origins(
+        cosmic_reader_layout::content::parse_legacy_markdown_html_with_image_origins(
             html.as_bytes(),
             &mut cached_resolver,
         );
-    let (current, current_images) = reading_layout::content::parse_markdown_html_with_origins(
+    let (current, current_images) = cosmic_reader_layout::content::parse_markdown_html_with_origins(
         html.as_bytes(),
         &mut cached_resolver,
     );
@@ -82,7 +84,7 @@ pub fn parse_legacy(
     options.compile.allow_dangerous_html = true;
     let html = markdown::to_html_with_options(source, &options)?;
     let blocks =
-        reading_layout::content::parse_legacy_markdown_html(html.as_bytes(), resolve_image);
+        cosmic_reader_layout::content::parse_legacy_markdown_html(html.as_bytes(), resolve_image);
     Ok(render_diagrams(blocks, &DiagramPalette::default()))
 }
 
@@ -158,15 +160,15 @@ fn render_source(
 fn svg_block(alt: &str, content: String) -> ContentBlock {
     ContentBlock::Svg {
         alt: alt.into(),
-        aspect_ratio: reading_layout::content::parse_viewbox_aspect_ratio(&content),
+        aspect_ratio: cosmic_reader_layout::content::parse_viewbox_aspect_ratio(&content),
         content,
-        style: reading_layout::BlockStyle::default(),
+        style: cosmic_reader_layout::BlockStyle::default(),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use reading_layout::ContentBlock;
+    use cosmic_reader_layout::ContentBlock;
 
     #[test]
     fn legacy_parser_reconstructs_split_image_blocks() {
@@ -184,12 +186,12 @@ mod tests {
     fn legacy_and_inline_text_keep_source_identities() {
         let html = b"<p>before <img src='image.png' alt='image'> after</p>";
         let mut resolve = |_: &str| Some((vec![1], "image/png".to_owned()));
-        let (old, _) = reading_layout::content::parse_legacy_markdown_html_with_image_origins(
+        let (old, _) = cosmic_reader_layout::content::parse_legacy_markdown_html_with_image_origins(
             html,
             &mut resolve,
         );
         let (new, _) =
-            reading_layout::content::parse_markdown_html_with_origins(html, &mut resolve);
+            cosmic_reader_layout::content::parse_markdown_html_with_origins(html, &mut resolve);
         let ContentBlock::Paragraph {
             spans: old_spans, ..
         } = &old[2]
@@ -214,7 +216,7 @@ mod tests {
     fn legacy_image_origins_survive_equal_alt_fallbacks() {
         let html = b"<p>a<img src='one' alt='same'>b<img src='two' alt='same'>c</p>";
         let (blocks, origins) =
-            reading_layout::content::parse_legacy_markdown_html_with_image_origins(
+            cosmic_reader_layout::content::parse_legacy_markdown_html_with_image_origins(
                 html,
                 &mut |_| None,
             );

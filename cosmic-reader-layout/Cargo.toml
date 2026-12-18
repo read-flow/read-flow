@@ -1,5 +1,5 @@
 [package]
-name = "reading-layout"
+name = "cosmic-reader-layout"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

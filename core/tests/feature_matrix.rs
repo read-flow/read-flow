@@ -10,7 +10,7 @@
 //!   - TS/Svelte: `// @feature: documents.select_cover`
 //!
 //! Surface → scanned tree:
-//!   - `cosmic` → `cosmic/src`, `widgets/src`, `epub-reader/src`
+//!   - `cosmic` → `cosmic/src`, `cosmic-reader-widgets/src`, `epub-reader/src`
 //!   - `pwa`    → `pwa/src`
 //!   - `rest`   → `core/src`
 //!
@@ -59,7 +59,7 @@ fn surface_dirs(surface: &str) -> Vec<&'static str> {
     match surface {
         "cosmic" => vec![
             "cosmic/src",
-            "widgets/src",
+            "cosmic-reader-widgets/src",
             "epub-reader/src",
             "markdown-reader/src",
         ],

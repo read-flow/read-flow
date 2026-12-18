@@ -130,8 +130,8 @@ Read Flow is a Rust [workspace](https://doc.rust-lang.org/cargo/reference/worksp
 | `core/` (`read-flow-core`) | Core library: async SQLite (sqlx), file scanning, tagging, Axum REST API.   | AGPL-3.0-or-later  |
 | `provider/`          | Small dependency-injection / observable-cache library used across the app.       | MIT                |
 | `epub/`              | EPUB3 container parsing (container, package, nav, locator).                      | MIT                |
-| `reading-layout/` (`reading-layout`) | HTML→content parsing and the paginated page view shared by the EPUB and Markdown readers. | MIT                |
-| `widgets/` (`read-flow-widgets`) | Shared desktop UI widgets.                                            | MIT                |
+| `cosmic-reader-layout/` (`cosmic-reader-layout`) | HTML→content parsing and the paginated page view shared by the EPUB and Markdown readers. | MIT                |
+| `cosmic-reader-widgets/` (`cosmic-reader-widgets`) | Shared desktop UI widgets.                                            | MIT                |
 | `cosmic-epub/` (`cosmic-epub`) | EPUB chapter loading and the EPUB reader widget.                               | MIT                |
 | `epub-reader/` (`cosmic-epub-reader`) | Standalone COSMIC EPUB reader, installed separately from the desktop app. | MIT                |
 | `pwa/` (`read-flow-pwa`) | SvelteKit + TypeScript web app; talks to servers over REST.                  | MIT                |
@@ -179,7 +179,7 @@ cd pwa && npm install && npm test   # web app unit tests
 
 Read Flow is released under a **split license** (see [`NOTICE`](NOTICE) for the full breakdown):
 
-- The **desktop application** (`read-flow`), `read-flow-widgets`, and `read-flow-core` are
+- The **desktop application** (`read-flow`), `cosmic-reader-widgets`, and `read-flow-core` are
   licensed under the **GNU Affero General Public License v3.0 or later**
   ([`LICENSE-AGPL`](LICENSE-AGPL)). Two independent reasons: the PDF viewer is derived from
   [COSMIC Reader](https://github.com/pop-os/cosmic-reader) by System76 (GPL-3.0-or-later), and

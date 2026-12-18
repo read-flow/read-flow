@@ -88,7 +88,7 @@ pub struct OnlineLibraryPage {
     fetching_more: bool,
     selected_book: Option<OnlineBook>,
     /// Parsed HTML blocks for `selected_book.summary_html`, cached on selection.
-    selected_book_blocks: Vec<reading_layout::ContentBlock>,
+    selected_book_blocks: Vec<cosmic_reader_layout::ContentBlock>,
     results_layout: ResultsLayout,
     pagination: Pagination,
 }
@@ -403,7 +403,7 @@ impl Page for OnlineLibraryPage {
                 self.selected_book_blocks = book
                     .summary_html
                     .as_deref()
-                    .map(reading_layout::parse_html_fragment)
+                    .map(cosmic_reader_layout::parse_html_fragment)
                     .unwrap_or_default();
                 self.selected_book = Some(book);
                 task::message(OnlineLibraryMessage::Out(OnlineLibraryOutput::OpenContext))

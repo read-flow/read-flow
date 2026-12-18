@@ -47,12 +47,12 @@ async fn standalone_epub_reopens_at_reading_position(_world: &mut BddWorld) {
 
 /// Blocks of an EPUB chapter whose paragraph holds an SVG image `size` pixels
 /// square between its text.
-fn chapter_with_image(size: u32) -> Vec<reading_layout::ContentBlock> {
+fn chapter_with_image(size: u32) -> Vec<cosmic_reader_layout::ContentBlock> {
     let svg = format!("<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}'/>");
-    reading_layout::content::parse_xhtml(
+    cosmic_reader_layout::content::parse_xhtml(
         b"<html><body><p>Before <img src='image.svg' alt='image'/> after</p></body></html>",
         "OEBPS/chapter.xhtml",
-        &reading_layout::StyleSheet::empty(),
+        &cosmic_reader_layout::StyleSheet::empty(),
         &mut |_| Some((svg.clone().into_bytes(), "image/svg+xml".into())),
     )
 }
@@ -60,7 +60,8 @@ fn chapter_with_image(size: u32) -> Vec<reading_layout::ContentBlock> {
 #[then("an EPUB paragraph retains its inline image between its text")]
 async fn inline_image_in_epub_paragraph(_world: &mut BddWorld) {
     let blocks = chapter_with_image(16);
-    let [reading_layout::ContentBlock::Paragraph { text, spans, .. }] = blocks.as_slice() else {
+    let [cosmic_reader_layout::ContentBlock::Paragraph { text, spans, .. }] = blocks.as_slice()
+    else {
         panic!("expected one paragraph, got {blocks:?}");
     };
     assert_eq!(text, "Before \u{fffc} after");
@@ -69,14 +70,14 @@ async fn inline_image_in_epub_paragraph(_world: &mut BddWorld) {
 
 #[then("an EPUB paragraph draws its large image as a block between its text")]
 async fn large_image_in_epub_paragraph(_world: &mut BddWorld) {
-    let blocks = chapter_with_image(reading_layout::content::LARGE_INLINE_IMAGE_HEIGHT + 1);
+    let blocks = chapter_with_image(cosmic_reader_layout::content::LARGE_INLINE_IMAGE_HEIGHT + 1);
     assert!(
         matches!(
             blocks.as_slice(),
             [
-                reading_layout::ContentBlock::Paragraph { .. },
-                reading_layout::ContentBlock::Svg { .. },
-                reading_layout::ContentBlock::Paragraph { .. },
+                cosmic_reader_layout::ContentBlock::Paragraph { .. },
+                cosmic_reader_layout::ContentBlock::Svg { .. },
+                cosmic_reader_layout::ContentBlock::Paragraph { .. },
             ]
         ),
         "{blocks:?}"

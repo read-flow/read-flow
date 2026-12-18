@@ -7,8 +7,8 @@ use cosmic::iced::widget::rich_text;
 use cosmic::iced::widget::span;
 use cosmic::theme;
 use cosmic::widget;
-use reading_layout::ContentBlock;
-use reading_layout::TextSpan;
+use cosmic_reader_layout::ContentBlock;
+use cosmic_reader_layout::TextSpan;
 
 type Span<'a> = cosmic::iced::widget::text::Span<'a, ()>;
 

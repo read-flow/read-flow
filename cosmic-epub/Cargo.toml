@@ -7,7 +7,7 @@ license = "MIT"
 
 [dependencies]
 epub = { path = "../epub" }
-reading-layout = { path = "../reading-layout" }
+cosmic-reader-layout = { path = "../cosmic-reader-layout" }
 libcosmic = { workspace = true }
 tracing = { workspace = true }
 

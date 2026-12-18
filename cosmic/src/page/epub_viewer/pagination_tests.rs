@@ -16,7 +16,7 @@ use cosmic::iced::widget::text::LineHeight;
 use cosmic::iced::widget::text::Shaping;
 use cosmic::iced::widget::text::Span;
 use cosmic::iced::widget::text::Wrapping;
-use reading_layout::ContentBlock;
+use cosmic_reader_layout::ContentBlock;
 
 use super::DualPageMode;
 use super::EpubViewer;
@@ -1302,7 +1302,7 @@ fn labelled_table_chapter(label_tag: &str, header_words: usize, long_row_words: 
 const TABLE: usize = 1;
 
 /// The rows of the active chapter's table.
-fn table_rows(viewer: &EpubViewer) -> Vec<Vec<reading_layout::TableCell>> {
+fn table_rows(viewer: &EpubViewer) -> Vec<Vec<cosmic_reader_layout::TableCell>> {
     match &viewer.chapters[viewer.active_chapter].blocks()[TABLE] {
         ContentBlock::Table { rows } => rows.clone(),
         other => panic!("expected a table, got {other:?}"),
@@ -1313,7 +1313,7 @@ fn table_rows(viewer: &EpubViewer) -> Vec<Vec<reading_layout::TableCell>> {
 /// of the active chapter draws it.
 fn table_row_height(
     viewer: &EpubViewer,
-    rows: &[Vec<reading_layout::TableCell>],
+    rows: &[Vec<cosmic_reader_layout::TableCell>],
     index: usize,
 ) -> f32 {
     let layout = &viewer.pagination_cache[&viewer.active_chapter];

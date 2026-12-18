@@ -20,14 +20,14 @@ use cosmic::widget;
 use cosmic::widget::about::About;
 use cosmic::widget::icon;
 use cosmic::widget::menu;
+use cosmic_reader_widgets::NavItem;
+use cosmic_reader_widgets::NavLeaf;
+use cosmic_reader_widgets::NavTree;
 use futures::StreamExt;
 use i18n_embed::unic_langid::LanguageIdentifier;
 use indexmap::IndexMap;
 use provider::r#async::HasSetExpired;
 use read_flow_core::scan::DirectorySettings;
-use read_flow_widgets::NavItem;
-use read_flow_widgets::NavLeaf;
-use read_flow_widgets::NavTree;
 
 use crate::ApplicationModule;
 use crate::ICON_SIZE;

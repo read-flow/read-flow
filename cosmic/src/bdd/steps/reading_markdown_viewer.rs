@@ -9,12 +9,12 @@ async fn markdown_document_can_be_parsed(_world: &mut BddWorld) {
     assert!(
         blocks
             .iter()
-            .any(|block| matches!(block, reading_layout::ContentBlock::Heading { .. }))
+            .any(|block| matches!(block, cosmic_reader_layout::ContentBlock::Heading { .. }))
     );
     assert!(
         blocks
             .iter()
-            .any(|block| matches!(block, reading_layout::ContentBlock::Table { .. }))
+            .any(|block| matches!(block, cosmic_reader_layout::ContentBlock::Table { .. }))
     );
 }
 
@@ -23,7 +23,7 @@ async fn mermaid_code_block_is_rendered(_world: &mut BddWorld) {
     let blocks = cosmic_markdown::parse("```mermaid\ngraph LR\nA --> B\n```", &mut |_| None)
         .expect("parse Markdown");
     assert!(
-        matches!(&blocks[0], reading_layout::ContentBlock::Svg { content, .. } if content.contains("<svg"))
+        matches!(&blocks[0], cosmic_reader_layout::ContentBlock::Svg { content, .. } if content.contains("<svg"))
     );
 }
 
@@ -32,7 +32,7 @@ async fn plantuml_code_block_is_rendered(_world: &mut BddWorld) {
     let blocks = cosmic_markdown::parse("```plantuml\nAlice -> Bob: hello\n```", &mut |_| None)
         .expect("parse Markdown");
     assert!(
-        matches!(&blocks[0], reading_layout::ContentBlock::Svg { content, .. } if content.contains("<svg"))
+        matches!(&blocks[0], cosmic_reader_layout::ContentBlock::Svg { content, .. } if content.contains("<svg"))
     );
 }
 
@@ -42,7 +42,7 @@ async fn unsupported_plantuml_stays_code(_world: &mut BddWorld) {
         .expect("parse Markdown");
     assert!(matches!(
         &blocks[0],
-        reading_layout::ContentBlock::Preformatted { language: Some(language), .. } if language == "plantuml"
+        cosmic_reader_layout::ContentBlock::Preformatted { language: Some(language), .. } if language == "plantuml"
     ));
 }
 
@@ -50,7 +50,7 @@ async fn unsupported_plantuml_stays_code(_world: &mut BddWorld) {
 async fn inline_image_in_markdown_paragraph(_world: &mut BddWorld) {
     let blocks = cosmic_markdown::parse("Before ![diagram](a.png) after", &mut |_| None)
         .expect("parse Markdown");
-    let reading_layout::ContentBlock::Paragraph { text, spans, .. } = &blocks[0] else {
+    let cosmic_reader_layout::ContentBlock::Paragraph { text, spans, .. } = &blocks[0] else {
         panic!("expected a paragraph");
     };
     assert_eq!(text, "Before \u{fffc} after");

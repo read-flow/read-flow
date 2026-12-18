@@ -2,7 +2,7 @@
 
 EPUB3 container, package and navigation parsing for Read Flow — a backend integrated
 into the unified reading runtime, not a standalone reader. HTML content parsing and
-page layout live in the `reading-layout` crate; the EPUB chapter loader and reader
+page layout live in the `cosmic-reader-layout` crate; the EPUB chapter loader and reader
 widget live in `cosmic-epub`.
 
 **Design goals:** renderer-independent reading position · deterministic cross-device
@@ -30,7 +30,7 @@ epub/src/
 ```
 
 The COSMIC viewer lives in `cosmic/src/page/epub_viewer/`. Chapter content is parsed
-and laid out by `reading-layout` (see its README).
+and laid out by `cosmic-reader-layout` (see its README).
 
 ## Reading position model
 

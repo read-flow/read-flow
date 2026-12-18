@@ -9,8 +9,8 @@ members = [
     "epub-reader",
     "features/fixtures",
     "provider",
-    "reading-layout",
-    "widgets",
+    "cosmic-reader-layout",
+    "cosmic-reader-widgets",
 ]
 resolver = "3"
 
