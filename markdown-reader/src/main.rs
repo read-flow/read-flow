@@ -329,8 +329,7 @@ impl App {
         }
         if let (Some(path), Some(reader), Ok(config)) =
             (&self.path, &self.reader, Config::new_state(Self::APP_ID, 1))
-        {
-            if let Err(error) = write_position(
+            && let Err(error) = write_position(
                 &config,
                 path,
                 (
@@ -340,9 +339,9 @@ impl App {
                     self.scroll_y,
                     reader.scrolling,
                 ),
-            ) {
-                tracing::warn!("could not save reading position: {error}");
-            }
+            )
+        {
+            tracing::warn!("could not save reading position: {error}");
         }
     }
     fn open(&mut self, path: PathBuf, fragment: Option<String>) -> Task<Action<Message>> {
@@ -717,50 +716,47 @@ impl Application for App {
                 self.show_condensed_contents = false;
                 self.scroll_y = 0.0;
                 self.position_can_save = true;
-                if let Ok(config) = Config::new_state(Self::APP_ID, 1) {
-                    if let Some(((block, child, char_offset, y, scrolling), legacy)) =
+                if let Ok(config) = Config::new_state(Self::APP_ID, 1)
+                    && let Some(((block, child, char_offset, y, scrolling), legacy)) =
                         read_position(&config, &path)
-                    {
-                        let saved = PageAnchor {
-                            block,
-                            cut: cosmic_epub::pagination::BlockCut { child, char_offset },
-                        };
-                        let anchor = if legacy {
-                            migration
-                                .as_ref()
-                                .and_then(|(old, old_images, new_images)| {
-                                    cosmic_markdown::migration::map_anchor(
-                                        old,
-                                        reader.blocks(),
-                                        old_images,
-                                        new_images,
-                                        saved,
-                                    )
-                                })
-                        } else {
-                            Some(saved)
-                        };
-                        if let Some(anchor) = anchor {
-                            reader.anchor = anchor;
-                            if let Some(block) = reader.blocks().get(reader.anchor.block) {
-                                reader.anchor.cut = cosmic_epub::pagination::normalize_cut(
-                                    block,
-                                    reader.anchor.cut,
-                                );
-                            }
-                        } else {
-                            self.position_can_save = false;
-                            tracing::warn!(
-                                "could not migrate saved Markdown position; retaining the legacy record"
-                            );
+                {
+                    let saved = PageAnchor {
+                        block,
+                        cut: cosmic_epub::pagination::BlockCut { child, char_offset },
+                    };
+                    let anchor = if legacy {
+                        migration
+                            .as_ref()
+                            .and_then(|(old, old_images, new_images)| {
+                                cosmic_markdown::migration::map_anchor(
+                                    old,
+                                    reader.blocks(),
+                                    old_images,
+                                    new_images,
+                                    saved,
+                                )
+                            })
+                    } else {
+                        Some(saved)
+                    };
+                    if let Some(anchor) = anchor {
+                        reader.anchor = anchor;
+                        if let Some(block) = reader.blocks().get(reader.anchor.block) {
+                            reader.anchor.cut =
+                                cosmic_epub::pagination::normalize_cut(block, reader.anchor.cut);
                         }
-                        reader.scrolling = scrolling;
-                        self.scroll_y = y;
-                        if legacy && scrolling {
-                            tracing::warn!(
-                                "restoring legacy scroll offset approximately; old layout geometry is unavailable"
-                            );
-                        }
+                    } else {
+                        self.position_can_save = false;
+                        tracing::warn!(
+                            "could not migrate saved Markdown position; retaining the legacy record"
+                        );
+                    }
+                    reader.scrolling = scrolling;
+                    self.scroll_y = y;
+                    if legacy && scrolling {
+                        tracing::warn!(
+                            "restoring legacy scroll offset approximately; old layout geometry is unavailable"
+                        );
                     }
                 }
                 let target = fragment
@@ -983,10 +979,10 @@ impl Application for App {
                 if let Some(fragment) = href.strip_prefix('#') {
                     let fragment =
                         percent_encoding::percent_decode_str(fragment).decode_utf8_lossy();
-                    if let Some(r) = &self.reader {
-                        if let Some(anchor) = r.anchor_for_fragment(&fragment) {
-                            return Task::done(Action::App(Message::SelectHeading(anchor)));
-                        }
+                    if let Some(r) = &self.reader
+                        && let Some(anchor) = r.anchor_for_fragment(&fragment)
+                    {
+                        return Task::done(Action::App(Message::SelectHeading(anchor)));
                     }
                 } else if let Ok(url) = url::Url::parse(&href) {
                     if matches!(url.scheme(), "http" | "https" | "mailto") {
@@ -1003,18 +999,17 @@ impl Application for App {
                             return self.open(path, fragment);
                         }
                     }
-                } else if let Some(path) = &self.path {
-                    if let Ok(base) = url::Url::from_file_path(path) {
-                        if let Ok(url) = base.join(&href) {
-                            let fragment = url.fragment().map(|value| {
-                                percent_encoding::percent_decode_str(value)
-                                    .decode_utf8_lossy()
-                                    .into_owned()
-                            });
-                            if let Ok(path) = url.to_file_path() {
-                                return self.open(path, fragment);
-                            }
-                        }
+                } else if let Some(path) = &self.path
+                    && let Ok(base) = url::Url::from_file_path(path)
+                    && let Ok(url) = base.join(&href)
+                {
+                    let fragment = url.fragment().map(|value| {
+                        percent_encoding::percent_decode_str(value)
+                            .decode_utf8_lossy()
+                            .into_owned()
+                    });
+                    if let Ok(path) = url.to_file_path() {
+                        return self.open(path, fragment);
                     }
                 }
             }
@@ -1435,8 +1430,7 @@ mod tests {
                     context.content,
                     context.on_close,
                     420.0,
-                )
-                .into();
+                );
                 let mode = if scrolling { "scroll" } else { "pages" };
                 cosmic_golden::assert_snapshot!(
                     &format!("markdown_settings_{language}_{mode}"),
@@ -1454,8 +1448,7 @@ mod tests {
                         context.content,
                         context.on_close,
                         320.0,
-                    )
-                    .into();
+                    );
                     cosmic_golden::assert_snapshot!(
                         "markdown_settings_fr_narrow",
                         narrow,

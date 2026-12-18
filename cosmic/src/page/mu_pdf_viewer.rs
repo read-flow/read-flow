@@ -169,7 +169,12 @@ fn display_list_to_image_tinted(
     pixmap.tint(black, white).unwrap();
     let rgb = pixmap.samples();
     let mut rgba: Vec<u8> = Vec::with_capacity(rgb.len() / 3 * 4);
-    rgba.extend(rgb.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255u8]));
+    rgba.extend(
+        rgb.as_chunks::<3>()
+            .0
+            .iter()
+            .flat_map(|p| [p[0], p[1], p[2], 255u8]),
+    );
     widget::image::Handle::from_rgba(pixmap.width(), pixmap.height(), rgba)
 }
 
