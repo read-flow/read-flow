@@ -602,7 +602,9 @@ mod tests {
         cosmic_golden::assert_snapshot!("markdown_scroll", reader.view(), 900, 700);
     }
 
+    // Same cause as `markdown_scroll_golden`: the fixture has task-list items.
     #[tokio::test]
+    #[ignore = "task-list glyphs use platform fallback fonts; re-enable when they are pinned"]
     async fn markdown_page_golden() {
         cosmic_golden::init();
         let source = include_str!("../../markdown-reader/fixtures/concepts.md");
