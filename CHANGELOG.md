@@ -12,6 +12,14 @@ workspace crates may carry their own versions; see [RELEASING.md](RELEASING.md).
 
 ### Added
 
+### Changed
+
+### Fixed
+
+## [0.8.0] - 2026-12-18
+
+### Added
+
 - The PWA can keep multiple documents open at once and switch between them from a tab strip in the left menu pane (desktop sidebar and mobile bottom nav), with the open set persisted across page reloads.
 - Add a standalone COSMIC Markdown reader with scrolling and paginated layouts.
 - Render Mermaid code blocks as diagrams in the Markdown reader.
@@ -413,7 +421,8 @@ First public release.
 - Supported formats: PDF, EPUB, MOBI, FB2, CBZ/CBT, DOCX/XLSX/PPTX/XPS, and documents in archives.
 
 <!-- Link references. Update the compare URLs when the repo is on GitHub. -->
-[Unreleased]: https://github.com/read-flow/read-flow/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/read-flow/read-flow/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/read-flow/read-flow/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/read-flow/read-flow/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/read-flow/read-flow/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/read-flow/read-flow/compare/v0.5.1...v0.6.0
