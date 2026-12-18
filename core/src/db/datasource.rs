@@ -561,8 +561,8 @@ impl DbClient {
         guid: &str,
         meta: DocumentMeta,
     ) -> Result<Option<ApiDocument>, Error> {
-        if let Some(context) = context {
-            if let Err(error) = dao::create_audit_operation(
+        if let Some(context) = context
+            && let Err(error) = dao::create_audit_operation(
                 &self.connection_pool,
                 context,
                 OperationType::MetadataEdit,
@@ -570,9 +570,8 @@ impl DbClient {
                 &crate::audit::now_timestamp(),
             )
             .await
-            {
-                tracing::warn!("could not start metadata audit operation: {error}");
-            }
+        {
+            tracing::warn!("could not start metadata audit operation: {error}");
         }
         let mut conn = self.connection_pool.acquire().await?;
         let Some(doc_row) = dao::select_document_by_guid(&mut conn, guid).await? else {

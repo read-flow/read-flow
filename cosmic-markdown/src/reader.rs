@@ -486,7 +486,11 @@ mod tests {
         let layout = reader.layout().unwrap();
         let count = layout.pages.len();
         assert!(count >= 2);
-        let last_spread = if count % 2 == 0 { count - 2 } else { count - 1 };
+        let last_spread = if count.is_multiple_of(2) {
+            count - 2
+        } else {
+            count - 1
+        };
         reader.anchor = layout.pages[last_spread].anchor();
         let before = reader.anchor;
         reader.turn_page(true);

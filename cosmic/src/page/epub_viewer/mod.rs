@@ -37,6 +37,7 @@ use cosmic::widget;
 use cosmic_epub::EpubChapter;
 use cosmic_epub::load_epub_chapters;
 use cosmic_epub::load_linked_chapter;
+#[cfg(test)]
 pub(crate) use cosmic_epub::measure;
 use cosmic_epub::measure::BlockMeasurer;
 use cosmic_epub::measure::block_height;

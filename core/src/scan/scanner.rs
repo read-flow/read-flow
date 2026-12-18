@@ -74,8 +74,8 @@ impl Scanner {
             .await
             {
                 tracing::warn!("could not start scan audit operation: {error}");
-            } else if let Ok(mut connection) = pool.acquire().await {
-                if let Err(error) = dao::append_audit_event(
+            } else if let Ok(mut connection) = pool.acquire().await
+                && let Err(error) = dao::append_audit_event(
                     &mut connection,
                     &context.operation_id,
                     AuditEventType::ScanStarted,
@@ -85,9 +85,8 @@ impl Scanner {
                     vec![],
                 )
                 .await
-                {
-                    tracing::warn!("could not record scan start: {error}");
-                }
+            {
+                tracing::warn!("could not record scan start: {error}");
             }
         }
         let (progress_tx, progress_rx) = mpsc::channel(256);
@@ -766,8 +765,8 @@ async fn flush_batch_with_audit(
                     } else {
                         AuditEventType::ScanFileContentChanged
                     };
-                    if was_new || was_updated {
-                        if let Err(error) = dao::append_audit_event(
+                    if (was_new || was_updated)
+                        && let Err(error) = dao::append_audit_event(
                             &mut tx,
                             &context.operation_id,
                             event_type,
@@ -780,20 +779,17 @@ async fn flush_batch_with_audit(
                             vec![dao::AuditTargetSnapshot::path(path_str.clone())],
                         )
                         .await
-                        {
-                            tracing::error!(
-                                "could not record scan event; rolling back batch: {error}"
-                            );
-                            *errors += 1;
-                            let _ = progress_tx
-                                .send(ScanProgress::FileError {
-                                    path: PathBuf::from(path_str),
-                                    error: error.to_string(),
-                                })
-                                .await;
-                            let _ = tx.rollback().await;
-                            return;
-                        }
+                    {
+                        tracing::error!("could not record scan event; rolling back batch: {error}");
+                        *errors += 1;
+                        let _ = progress_tx
+                            .send(ScanProgress::FileError {
+                                path: PathBuf::from(path_str),
+                                error: error.to_string(),
+                            })
+                            .await;
+                        let _ = tx.rollback().await;
+                        return;
                     }
                 }
                 if was_new || was_updated {

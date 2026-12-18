@@ -297,10 +297,9 @@ impl cosmic::iced::advanced::Widget<RenderMessage, cosmic::Theme, cosmic::Render
                 .targets
                 .iter()
                 .find(|t| t.occurrence == focus.occurrence && t.target.is_some())
+                && let Some(bounds) = target.visible_bounds(layout.bounds(), state.top)
             {
-                if let Some(bounds) = target.visible_bounds(layout.bounds(), state.top) {
-                    operation.focusable(Some(&focus.id.clone()), bounds, focus);
-                }
+                operation.focusable(Some(&focus.id.clone()), bounds, focus);
             }
         }
     }
@@ -464,8 +463,8 @@ impl cosmic::iced::advanced::Widget<RenderMessage, cosmic::Theme, cosmic::Render
         }
         if let cosmic::iced::Event::A11y(id, request) = event {
             let state = tree.state.downcast_ref::<WidgetState>();
-            if request.action == iced_accessibility::accesskit::Action::Click {
-                if let Some(target) = state
+            if request.action == iced_accessibility::accesskit::Action::Click
+                && let Some(target) = state
                     .targets
                     .iter()
                     .find(|s| &s.id == id)
@@ -478,10 +477,9 @@ impl cosmic::iced::advanced::Widget<RenderMessage, cosmic::Theme, cosmic::Render
                             .find(|t| t.occurrence == s.occurrence)
                     })
                     .and_then(|t| t.target.clone())
-                {
-                    self.activate(target, shell);
-                    shell.capture_event();
-                }
+            {
+                self.activate(target, shell);
+                shell.capture_event();
             }
             return;
         }
