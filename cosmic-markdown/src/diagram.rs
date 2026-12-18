@@ -54,6 +54,10 @@ impl DiagramPalette {
             note_fill: surface.clone(),
             activation_fill: surface.clone(),
             frame_fill: surface,
+            font_family: format!(
+                "'{}', sans-serif",
+                cosmic::cosmic_theme::DEFAULT_FONT_FAMILY
+            ),
             ..plantuml_rs::Presentation::default()
         }
     }
