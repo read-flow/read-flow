@@ -179,14 +179,15 @@ cd pwa && npm install && npm test   # web app unit tests
 
 Read Flow is released under a **split license** (see [`NOTICE`](NOTICE) for the full breakdown):
 
-- The **desktop application** (`read-flow`), `cosmic-reader-widgets`, and `read-flow-core` are
+- The **desktop application** (`read-flow`) and `read-flow-core` are
   licensed under the **GNU Affero General Public License v3.0 or later**
   ([`LICENSE-AGPL`](LICENSE-AGPL)). Two independent reasons: the PDF viewer is derived from
   [COSMIC Reader](https://github.com/pop-os/cosmic-reader) by System76 (GPL-3.0-or-later), and
   `read-flow-core` depends on Artifex's MuPDF (AGPL-3.0-only) for PDF metadata/cover extraction.
   Because `read-flow` serves a REST API over a network (`--headless` mode), the AGPL's
   network-use clause (§13) applies — see NOTICE for details.
-- The **library crates** (`provider`, `epub`) and the **web app** (`read-flow-pwa`) don't touch
+- The **library crates** (`provider`, `epub`, `cosmic-reader-layout`,
+  `cosmic-reader-widgets`) and the **web app** (`read-flow-pwa`) don't touch
   MuPDF and are licensed under the **MIT License** ([`LICENSE-MIT`](LICENSE-MIT)).
 
 ## Development & AI transparency

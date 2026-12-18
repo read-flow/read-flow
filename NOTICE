@@ -29,6 +29,7 @@ MIT
 ---
   - provider           (provider/)
   - epub               (epub/)
+  - cosmic-reader-layout (cosmic-reader-layout/ — HTML parsing and page layout for the readers)
   - cosmic-epub        (cosmic-epub/ — EPUB rendering and pagination for COSMIC)
   - cosmic-reader-widgets  (cosmic-reader-widgets/ — shared desktop UI widgets)
   - cosmic-epub-reader (epub-reader/ — standalone COSMIC EPUB reader)
@@ -67,7 +68,7 @@ link surfaced in the app / server (about page / footer).
 it does not carry the AGPL obligations, and it can be reused on its own.
 The AGPL components may include it without restriction.
 
-Components that don't touch mupdf (`provider`, `epub`, `cosmic-epub`,
+Components that don't touch mupdf (`provider`, `epub`, `cosmic-reader-layout`, `cosmic-epub`,
 `cosmic-reader-widgets`, `cosmic-epub-reader`, `pwa`) have no AGPL exposure and
 stay MIT.
 
