@@ -1379,7 +1379,11 @@ mod tests {
         );
     }
 
+    // Ignored until the reader pins task-list checkbox glyphs. The glyphs come
+    // from platform fallback fonts, so this snapshot differs between macOS and
+    // Linux. The Markdown reader is not released as a download yet.
     #[tokio::test]
+    #[ignore = "task-list glyphs use platform fallback fonts; re-enable when they are pinned"]
     async fn reader_with_contents_golden() {
         let _guard = GOLDEN_LOCK.lock().unwrap();
         cosmic_golden::init();
