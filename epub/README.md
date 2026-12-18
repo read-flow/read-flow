@@ -1,11 +1,13 @@
 # EPUB Subsystem
 
-EPUB3 parsing and rendering pipeline for Read Flow — a backend integrated into the
-unified reading runtime, not a standalone reader.
+EPUB3 container, package and navigation parsing for Read Flow — a backend integrated
+into the unified reading runtime, not a standalone reader. HTML content parsing and
+page layout live in the `reading-layout` crate; the EPUB chapter loader and reader
+widget live in `cosmic-epub`.
 
 **Design goals:** renderer-independent reading position · deterministic cross-device
-sync · format-agnostic document model · stable structural addressing · replaceable
-rendering engines · native COSMIC integration.
+sync · format-agnostic document model · stable structural addressing · native COSMIC
+integration.
 
 ## Crate layout
 
@@ -14,11 +16,6 @@ epub/src/
 ├── lib.rs
 ├── error.rs
 ├── paths.rs              # base_dir, resolve_href (zip path helpers)
-├── content/
-│   ├── block.rs          # ContentBlock, TextSpan, BlockStyle, ListItem, TableCell
-│   ├── parser/           # html5ever → Vec<ContentBlock> (classify, start/end tags, state)
-│   ├── resolve.rs        # href/path resolution
-│   └── stylesheet.rs     # StyleSheet, CssSelector, parse_css()
 ├── domain/
 │   ├── document.rs       # Document trait
 │   ├── locator.rs        # Locator with rf:// URI round-trip
@@ -32,17 +29,8 @@ epub/src/
     └── document.rs       # EpubDocument
 ```
 
-The COSMIC viewer lives in `cosmic/src/page/epub_viewer/`.
-
-**Key content types** (`src/content/block.rs`):
-
-| Type           | Description                                                                                                                                 |
-|----------------|---------------------------------------------------------------------------------------------------------------------------------------------|
-| `ContentBlock` | Tagged union: Paragraph, Heading, Preformatted, BlockQuote, UnorderedList, OrderedList, Image, Svg, Table, Figure, HorizontalRule, Footnote, Anchor |
-| `TextSpan`     | Rich text run: `text`, `InlineStyle` (bold/italic/underline/strikethrough/monospaced), optional `link`/`color`/`font_size_em`               |
-| `BlockStyle`   | Block-level CSS: `text_align`, `font_size_em`, `color`, `margin_top_em`, `margin_bottom_em`                                                 |
-| `ListItem`     | `text` + `spans` + `style`                                                                                                                  |
-| `TableCell`    | `text` + `spans` + `is_header`                                                                                                              |
+The COSMIC viewer lives in `cosmic/src/page/epub_viewer/`. Chapter content is parsed
+and laid out by `reading-layout` (see its README).
 
 ## Reading position model
 
@@ -63,48 +51,6 @@ The COSMIC viewer lives in `cosmic/src/page/epub_viewer/`.
 
 All fields are optional for backward compatibility. `block` survives re-pagination
 across viewport sizes.
-
-## Paginated rendering (COSMIC viewer)
-
-Pagination is a **view-layer concern**. The document model (`ContentBlock`,
-`SpineItem`) is unchanged; the viewer splits blocks into pages at render time based
-on the current viewport dimensions.
-
-Core types (`cosmic/src/page/epub_viewer/`):
-
-```rust
-enum ViewMode { Scroll, Paginated }
-
-struct PageRange {
-    start: usize,             // [start..end) block indices
-    start_char_offset: usize, // > 0: first block continues a split paragraph
-    end: usize,
-    end_char_offset: usize,   // > 0: last block continues on the next page
-}
-
-struct PaginationLayout { page_height: f32, page_width: f32, pages: Vec<PageRange> }
-
-enum DualPageMode { Auto, Off, On }
-```
-
-**Algorithm** (`paginate_blocks`): walk blocks accumulating measured heights plus
-inter-block spacing; close a page when the accumulated height exceeds `page_height`.
-Text heights are measured with `cosmic-text` shaping (`measure_text_height`), so
-pagination is pixel-accurate rather than heuristic. Paragraphs taller than the
-remaining space are split mid-block at a character offset (`start_char_offset` /
-`end_char_offset`, spans sliced with metadata preserved). Images and SVGs use their
-natural dimensions (decoded at load / parsed from `viewBox`), scaled to content
-width and capped to the page height.
-
-**Cache and invalidation:** `pagination_cache: HashMap<usize, PaginationLayout>`,
-one layout per visited chapter. `maybe_repaginate()` runs every `update()`: it
-compares the cached dimensions against the current viewport (1 px tolerance,
-reported by `widget::responsive`) and recomputes when they differ, clamping
-`current_page` afterwards. The cache is cleared on dual-page toggle and on font
-size/family changes.
-
-**Rendering:** only the blocks of the current page (or two pages in dual-page mode)
-are rendered. Click-to-turn zones: 10% left / 80% center / 10% right.
 
 ## Viewer UX
 
@@ -141,5 +87,3 @@ round-trip via a `fonts()` list lookup.
 - Annotation system — highlight ranges, notes, cross-device sync
 - Headless structural renderer — background locator resolution and progress
   computation without a display
-- Error propagation in renderer traits — `Result` return types for
-  `load_document`, `load_spine_item`, `go_to` once error patterns stabilize

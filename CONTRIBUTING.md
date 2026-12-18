@@ -48,8 +48,9 @@ For faster iteration, disable LTO in the release profile, install the
 | `cosmic/`    | `read-flow`         | Desktop app + headless server. PDF/EPUB readers. **AGPL-3.0-or-later**. |
 | `core/`      | `read-flow-core`    | Core library: SQLite, scanning, tagging, Axum REST API. **AGPL-3.0-or-later**. |
 | `provider/`  | `provider`          | Dependency-injection / observable-cache library. MIT.         |
-| `epub/`      | `epub`              | EPUB3 parsing and rendering. MIT.                             |
-| `cosmic-epub/` | `cosmic-epub`     | EPUB chapter loading, pagination and rendering for the COSMIC readers. MIT. |
+| `epub/`      | `epub`              | EPUB3 container parsing. MIT.                                 |
+| `reading-layout/` | `reading-layout` | HTML→content parsing, pagination and page view for the readers. MIT. |
+| `cosmic-epub/` | `cosmic-epub`     | EPUB chapter loading and the EPUB reader widget. MIT.         |
 | `epub-reader/` | `cosmic-epub-reader` | Standalone COSMIC EPUB reader. MIT.                         |
 | `widgets/`   | `read-flow-widgets` | Shared desktop UI widgets. MIT.                               |
 | `pwa/`       | `read-flow-pwa`     | SvelteKit + TypeScript web app. MIT.                          |
