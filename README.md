@@ -130,7 +130,7 @@ Read Flow is a Rust [workspace](https://doc.rust-lang.org/cargo/reference/worksp
 | `core/` (`read-flow-core`) | Core library: async SQLite (sqlx), file scanning, tagging, Axum REST API.   | AGPL-3.0-or-later  |
 | `provider/`          | Small dependency-injection / observable-cache library used across the app.       | MIT                |
 | `epub/`              | EPUB3 container parsing (container, package, nav, locator).                      | MIT                |
-| [`cosmic-reader-kit`](https://github.com/read-flow/cosmic-reader-kit) (`cosmic-reader-layout`) | HTML→content parsing and the paginated page view shared by the EPUB and Markdown readers. | MIT |
+| [`cosmic-reader-kit`](https://github.com/read-flow/cosmic-reader-kit) (`cosmic-reader-layout`) | HTML→content parsing and the paginated page view shared by the readers. | MIT |
 | [`cosmic-reader-kit`](https://github.com/read-flow/cosmic-reader-kit) (`cosmic-reader-widgets`) | Shared desktop UI widgets. | MIT |
 | `cosmic-epub/` (`cosmic-epub`) | EPUB chapter loading and the EPUB reader widget.                               | MIT                |
 | `epub-reader/` (`cosmic-epub-reader`) | Standalone COSMIC EPUB reader, installed separately from the desktop app. | MIT                |

@@ -14,6 +14,9 @@ workspace crates may carry their own versions; see [RELEASING.md](RELEASING.md).
 
 ### Changed
 
+- The standalone Markdown reader and its crates moved to the
+  `read-flow/cosmic-markdown-reader` repository.
+
 ### Fixed
 
 ## [0.8.0] - 2026-12-18
