@@ -18,7 +18,7 @@
 # unacknowledged missing surfaces. See that file for the exact policy.
 #
 # Surface → scanned tree:
-#   cosmic → cosmic/src (+ widgets/src)   pwa → pwa/src   rest → core/src
+#   cosmic → cosmic/src   pwa → pwa/src   rest → core/src
 
 # ── Library / document list ────────────────────────────────────────────────
 
@@ -164,31 +164,6 @@ surfaces = ["cosmic", "pwa", "rest"]
 id = "reading.epub_viewer"
 description = "Read EPUB documents"
 surfaces = ["cosmic", "pwa"]
-
-[[feature]]
-id = "reading.standalone_epub"
-description = "Open a local EPUB in the standalone COSMIC reader and restore its reading position"
-surfaces = ["cosmic"]
-
-[[feature]]
-id = "reading.standalone_markdown"
-description = "Open local Markdown documents in the standalone COSMIC reader"
-surfaces = ["cosmic"]
-
-[[feature]]
-id = "reading.markdown_mermaid"
-description = "Render Mermaid diagrams in Markdown documents"
-surfaces = ["cosmic"]
-
-[[feature]]
-id = "reading.markdown_plantuml"
-description = "Render PlantUML diagrams in Markdown documents; code that does not render stays as code"
-surfaces = ["cosmic"]
-
-[[feature]]
-id = "reading.markdown_inline_images"
-description = "Render images inline with Markdown text"
-surfaces = ["cosmic"]
 
 [[feature]]
 id = "reading.epub_inline_images"

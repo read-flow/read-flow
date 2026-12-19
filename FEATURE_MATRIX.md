@@ -33,11 +33,6 @@ Legend: ✅ implemented · 🟡 planned (acknowledged gap) · ❌ missing · ⚠
 | `reading.status` | ✅ | ✅ | ✅ | Set a document's reading status (unread/reading/read) |
 | `reading.progress` | ✅ | ✅ | ✅ | Save and restore reading position |
 | `reading.epub_viewer` | ✅ | ✅ |  | Read EPUB documents |
-| `reading.standalone_epub` | ✅ |  |  | Open a local EPUB in the standalone COSMIC reader and restore its reading position |
-| `reading.standalone_markdown` | ✅ |  |  | Open local Markdown documents in the standalone COSMIC reader |
-| `reading.markdown_mermaid` | ✅ |  |  | Render Mermaid diagrams in Markdown documents |
-| `reading.markdown_plantuml` | ✅ |  |  | Render PlantUML diagrams in Markdown documents; code that does not render stays as code |
-| `reading.markdown_inline_images` | ✅ |  |  | Render images inline with Markdown text |
 | `reading.epub_inline_images` | ✅ |  |  | Render images inline with EPUB text |
 | `reading.pdf_viewer` | ✅ | ✅ |  | Read PDF documents |
 | `reading.multi_reader` | 🟡 | ✅ |  | Keep multiple documents open at once and switch between them from a tab strip |
@@ -60,4 +55,4 @@ Legend: ✅ implemented · 🟡 planned (acknowledged gap) · ❌ missing · ⚠
 | `app.epub_viewer_choice` | ✅ |  |  | Open the current EPUB in the MuPDF viewer or an external application, from the viewer's context pane |
 | `app.theme_overrides` | ✅ |  |  | Per-app theme overrides (dark/light, accent, density, roundness, frosted glass, interface font, monospace font) without changing global COSMIC settings |
 
-_53 features tracked._
+_48 features tracked._

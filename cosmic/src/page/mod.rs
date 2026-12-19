@@ -360,7 +360,7 @@ impl Pages {
         &self,
         selector: &PageSelector,
         is_active: bool,
-    ) -> Option<read_flow_widgets::NavItem<PageMessage>> {
+    ) -> Option<cosmic_reader_widgets::NavItem<PageMessage>> {
         with_active_page!(self, selector, |page, mapper| {
             page.and_then(|p| p.nav_tree(is_active).map(|item| item.map(&mapper)))
         })
