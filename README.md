@@ -73,9 +73,10 @@ Download `read-flow-*-macos-arm64.zip`, unzip it, and move **Read Flow.app** to 
 
 Verify a download against `SHA256SUMS` from the release: `shasum -a 256 -c SHA256SUMS`.
 
-## Build from source
+The standalone EPUB reader for COSMIC Desktop is a separate application. See
+[EPUB Reader](https://github.com/read-flow/cosmic-epub-reader/blob/main/cosmic-epub-reader/README.md).
 
-To install the standalone reader on COSMIC Desktop, see [EPUB Reader](https://github.com/read-flow/cosmic-epub-reader/blob/main/cosmic-epub-reader/README.md).
+## Build from source
 
 You'll need the [Rust toolchain](https://rustup.rs/) and, for the web app, [Node.js](https://nodejs.org/) ≥ 20.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the full list of prerequisites (including the Linux system
@@ -141,7 +142,7 @@ Dependency flow:
 ```
 read-flow (cosmic) ──> read-flow-core ──> provider
        │
-   widgets, epub
+   cosmic-reader-layout, cosmic-reader-widgets, cosmic-epub, epub
 
 pwa  ──(REST API)──>  read-flow-core server
 ```
@@ -186,7 +187,7 @@ Read Flow is released under a **split license** (see [`NOTICE`](NOTICE) for the 
   `read-flow-core` depends on Artifex's MuPDF (AGPL-3.0-only) for PDF metadata/cover extraction.
   Because `read-flow` serves a REST API over a network (`--headless` mode), the AGPL's
   network-use clause (§13) applies — see NOTICE for details.
-- The **library crates** (`provider`, `epub`, `cosmic-reader-layout`,
+- The **library crates** (`provider`, `epub`, `cosmic-epub`, `cosmic-reader-layout`,
   `cosmic-reader-widgets`) and the **web app** (`read-flow-pwa`) don't touch
   MuPDF and are licensed under the **MIT License** ([`LICENSE-MIT`](LICENSE-MIT)).
 

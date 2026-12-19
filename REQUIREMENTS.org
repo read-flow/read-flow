@@ -299,11 +299,11 @@ observable caches. Eager initialisation fails fast on startup.
 Broadcast channel; subscribers (e.g. the COSMIC GUI) are notified when the
 settings or DB pool change.
 
-* read-flow-widgets Library
+* cosmic-reader-widgets Library
 
-A dedicated crate of reusable COSMIC-compatible widgets not provided by
-libcosmic. Its first and primary widget is a collapsible tree widget used as
-the application nav sidebar.
+A crate of reusable COSMIC-compatible widgets not provided by libcosmic. It
+lives in the =read-flow/cosmic-reader-kit= repository. Its first and primary
+widget is a collapsible tree widget used as the application nav sidebar.
 
 ** Tree Widget
 
@@ -482,11 +482,13 @@ adjust text size, and select one page, two pages, or automatic layout.
 The reader uses the shared =cosmic-epub= rendering and pagination crate.
 Images inside EPUB paragraphs are drawn inline with the text, in this reader
 and in read-flow; images taller than a few lines are drawn as blocks between
-the text before and after them.
+the text before and after them. The reader lives in the =read-flow/cosmic-epub-reader=
+repository.
 
 *** DONE Standalone COSMIC Markdown reader
 Open local Markdown files in a standalone COSMIC reader, with heading navigation,
-scrolling and paginated layouts. The shared =cosmic-markdown= crate parses
+scrolling and paginated layouts. The reader lives in the
+=read-flow/cosmic-markdown-reader= repository. Its shared =cosmic-markdown= crate parses
 CommonMark and GitHub-flavored Markdown and renders it using COSMIC widgets.
 Render Mermaid code fences as diagrams, retaining source code when rendering fails.
 Render images inline with Markdown text, including linked images.
@@ -585,16 +587,16 @@ at runtime.
 
 ** Custom Nav Bar Widget
 :PROPERTIES:
-:SECTION-NOTE: Not yet implemented. Uses the read-flow-widgets tree widget.
+:SECTION-NOTE: Not yet implemented. Uses the cosmic-reader-widgets tree widget.
 :END:
 
 The libcosmic =nav_bar= widget (backed by =SegmentedButton=) does not support
 per-item trailing buttons or a collapsible-section API. The sidebar is
-replaced by an instance of the =read-flow-widgets= tree widget (see above).
+replaced by an instance of the =cosmic-reader-widgets= tree widget (see above).
 
 *** DONE Replace libcosmic nav bar with the tree widget
 Override =Application::nav_bar()= to return the tree widget from
-=read-flow-widgets= instead of =crate::widget::nav_bar(...)=.
+=cosmic-reader-widgets= instead of =crate::widget::nav_bar(...)=.
 
 *** DONE Styled to match COSMIC nav bar
 The tree widget must visually match the existing libcosmic nav bar: colours,
