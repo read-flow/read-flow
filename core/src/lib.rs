@@ -372,7 +372,6 @@ where
             };
             let targets: Vec<dao::AuditTargetSnapshot> = missing
                 .iter()
-                .cloned()
                 .map(|path| dao::AuditTargetSnapshot::path(path.clone()))
                 .collect();
             if let Err(error) = dao::append_audit_event(
