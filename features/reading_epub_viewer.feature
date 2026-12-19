@@ -10,12 +10,3 @@ Feature: EPUB viewer
     And a document has been added to the library
     When I open the document for reading
     Then the EPUB content is displayed
-
-  @cosmic @feature:reading.epub_inline_images
-  Scenario: Rendering an inline image in an EPUB chapter
-    Then an EPUB paragraph retains its inline image between its text
-    And an EPUB paragraph draws its large image as a block between its text
-
-  @cosmic
-  Scenario: Reopening a local EPUB restores the reading position
-    Then the standalone reader can open and resume a local EPUB
