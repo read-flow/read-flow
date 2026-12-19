@@ -85,6 +85,12 @@ This is a tool to help discover and organize files locally and on remote servers
 - [X] ~read-flow~: Make first-time setup wizard, when there is no configuration at all.
   - Ensured the application creates default directories and files instead
 
+** BDD coverage for catalog features [0/3]
+
+- [ ] ~documents.filter_by_type~: add =features/documents_filter_by_type.feature= (no feature file yet; PWA and COSMIC).
+- [ ] ~sources.sync_to_all~: add =features/sources_sync_to_all.feature= (no feature file yet; COSMIC only).
+- [ ] ~app.epub_viewer_choice~: add =features/app_epub_viewer_choice.feature= (no feature file yet; COSMIC only).
+
 * Provider Crate — Future Ideas
 
 ** Composition & Control Flow
