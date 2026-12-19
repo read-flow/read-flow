@@ -4,7 +4,10 @@
 	import { browser } from '$app/environment';
 	import { page } from '$app/stores';
 	import Icon, { type IconName } from '$lib/components/Icon.svelte';
+	import ReaderDock from '$lib/components/readers/ReaderDock.svelte';
+	import ReaderTabs from '$lib/components/readers/ReaderTabs.svelte';
 	import { mode, initTheme, cycleMode, modeIcon, modeLabel } from '$lib/stores/theme';
+	import { openReaders, sessionFromPath } from '$lib/stores/readers';
 
 	let { children } = $props();
 
@@ -36,6 +39,11 @@
 	// Derived values — updated reactively when $mode changes
 	const currentIcon = $derived(modeIcon($mode) as IconName);
 	const currentLabel = $derived(modeLabel($mode));
+
+	// ── Open readers ───────────────────────────────────────────────────────────
+	const activeReaderMatch = $derived(sessionFromPath($page.url.pathname));
+	const isReadRoute = $derived(activeReaderMatch !== null);
+	const hasReaders = $derived($openReaders.length > 0);
 </script>
 
 <div class="h-dvh flex flex-col md:flex-row overflow-hidden bg-slate-50 dark:bg-slate-900">
@@ -167,6 +175,13 @@
 			{/if}
 		</nav>
 
+		<!-- Open readers (stay mounted across pages) -->
+		{#if hasReaders}
+			<div class="shrink-0 border-t border-slate-100 dark:border-slate-700/50 px-2 py-2">
+				<ReaderTabs variant="sidebar" collapsed={collapsed} />
+			</div>
+		{/if}
+
 		<!-- Footer: theme toggle + collapse button -->
 		<div class="px-2 py-3 border-t border-slate-100 dark:border-slate-700/50 space-y-0.5">
 			<!-- Theme -->
@@ -222,20 +237,32 @@
 	</header>
 
 	<!-- ── Main content ────────────────────────────────────────── -->
-	<main
-		class="flex-1 overflow-y-auto md:pb-0"
-		style="padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px))"
-	>
-		<div class="max-w-screen-2xl mx-auto w-full h-full">
-			{@render children()}
+	<main class="flex-1 min-w-0 min-h-0 overflow-hidden">
+		<div
+			class="h-full overflow-hidden max-md:pb-[calc(4rem+env(safe-area-inset-bottom,0px))] {hasReaders ? 'max-md:pb-[calc(4rem+env(safe-area-inset-bottom,0px)+2.75rem)]' : ''}"
+		>
+			{#if !isReadRoute}
+				<div class="h-full overflow-y-auto">
+					<div class="max-w-screen-2xl mx-auto w-full h-full">
+						{@render children()}
+					</div>
+				</div>
+			{/if}
+			<ReaderDock visible={isReadRoute} />
 		</div>
 	</main>
 
 	<!-- ── Mobile bottom navigation ───────────────────────────── -->
 	<nav
-		class="md:hidden fixed bottom-0 left-0 right-0 bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 flex items-start"
+		class="md:hidden fixed bottom-0 left-0 right-0 bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 flex flex-col"
 		style="padding-bottom: env(safe-area-inset-bottom, 0px)"
 	>
+		{#if hasReaders}
+			<div class="border-b border-slate-100 dark:border-slate-700/50">
+				<ReaderTabs variant="chips" />
+			</div>
+		{/if}
+		<div class="flex items-start">
 		{#each navLinks as link}
 			<a
 				href={link.href}
@@ -246,5 +273,6 @@
 				<span>{link.label}</span>
 			</a>
 		{/each}
+		</div>
 	</nav>
 </div>

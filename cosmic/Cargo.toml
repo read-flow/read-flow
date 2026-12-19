@@ -22,7 +22,7 @@ assets = [
 name = "Read Flow"
 identifier = "io.github.read-flow"
 icon = ["resources/icons/hicolor/scalable/apps/icon.svg"]
-version = "0.7.0"
+version = "0.8.0"
 copyright = "Copyright (c) 2024-2026 Peterpaul Klein Haneveld"
 category = "public.app-category.productivity"
 short_description = "Manage Documents Across Multiple Machines"
@@ -38,7 +38,8 @@ embed-pwa = ["read-flow-core/embed-pwa"]
 screenshot-tool = ["dep:cosmic-golden", "dep:tempfile"]
 
 [dependencies]
-cosmic-epub = { path = "../cosmic-epub" }
+cosmic-epub.workspace = true
+cosmic-reader-layout.workspace = true
 anyhow.workspace = true
 async-trait.workspace = true
 clap = { workspace = true, features = ["derive"] }
@@ -68,10 +69,10 @@ url.workspace = true
 cosmic-golden = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }
 
-epub = { path = "../epub" }
+epub.workspace = true
 provider = { path = "../provider" }
 read-flow-core = { path = "../core", default-features = false, features = ["server"] }
-read-flow-widgets = { path = "../widgets" }
+cosmic-reader-widgets.workspace = true
 
 [dependencies.libcosmic]
 workspace = true
@@ -110,6 +111,7 @@ features = [
 # cosmic-theme = { path = "../libcosmic/cosmic-theme" }
 
 [dev-dependencies]
+epub-fixtures.workspace = true
 assert4rs.workspace = true
 # Only for BDD tests: build an in-process router to verify `/ca.pem` (see
 # `bdd/cosmic_driver.rs`'s `admin.local_ca` scenario support).

@@ -3,7 +3,7 @@
 # cargo-deny's defaults.
 #
 # See NOTICE for the narrative summary of this audit (methodology, and why
-# read-flow/read-flow-widgets/read-flow-core are AGPL-3.0-or-later: the
+# read-flow/read-flow-core are AGPL-3.0-or-later: the
 # mupdf dependency is AGPL-3.0-only).
 
 [graph]
@@ -45,7 +45,7 @@ exceptions = [
     { allow = ["GPL-3.0-only"], crate = "cosmic-protocols" },
     { allow = ["GPL-3.0-only"], crate = "cosmic-client-toolkit" },
     # MuPDF (Artifex) — AGPL-3.0-only, dual-licensed commercially by
-    # Artifex. This is *why* read-flow/read-flow-widgets/read-flow-core are
+    # Artifex. This is *why* read-flow/read-flow-core are
     # AGPL-3.0-or-later — see NOTICE ("Why AGPL").
     { allow = ["AGPL-3.0"], crate = "mupdf" },
     { allow = ["AGPL-3.0"], crate = "mupdf-sys" },

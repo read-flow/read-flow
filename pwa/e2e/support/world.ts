@@ -19,6 +19,10 @@ export class BddWorld extends CucumberWorld {
 	currentDocumentFingerprint?: string;
 	/** Document-record GUID of the most recently seeded document — set by seed steps. */
 	currentDocumentApiGuid?: string;
+	/** Fingerprint of the second seeded document (multi-reader scenarios) — set by seed steps. */
+	secondaryFingerprint?: string;
+	/** GUID of the second seeded document — set by seed steps. */
+	secondaryGuid?: string;
 
 	get baseUrl(): string {
 		return this.fixtures.preview.baseUrl;

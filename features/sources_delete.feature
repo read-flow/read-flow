@@ -2,7 +2,7 @@
 Feature: Delete a document from the library
   # DELETE /files/<guid> removes a file record and its associated content rows.
   # REST and Cosmic drive the DAO/endpoint directly; the PWA drives the
-  # "Manage" → "Delete this format" → "Delete" confirmation on the document
+  # "Manage" → "Delete this copy" → "Delete" confirmation on the document
   # detail page.
 
   @rest @cosmic @pwa

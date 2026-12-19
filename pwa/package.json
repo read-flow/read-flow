@@ -1,6 +1,6 @@
 {
   "name": "read-flow-pwa",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -23,6 +23,7 @@
     "@sveltejs/kit": "^2.69.1",
     "@sveltejs/vite-plugin-svelte": "^7.1.2",
     "@tailwindcss/vite": "^4.0.0",
+    "@xmldom/xmldom": "^0.8.13",
     "playwright": "^1.60.0",
     "svelte": "^5.0.0",
     "svelte-check": "^4.0.0",

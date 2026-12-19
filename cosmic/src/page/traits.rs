@@ -2,7 +2,7 @@ use cosmic::Action;
 use cosmic::Element;
 use cosmic::Task;
 use cosmic::widget;
-use read_flow_widgets::NavItem;
+use cosmic_reader_widgets::NavItem;
 
 use crate::app::ContextView;
 

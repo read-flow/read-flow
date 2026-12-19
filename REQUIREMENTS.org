@@ -74,7 +74,7 @@ Parse inline =style== attributes, =<style>= blocks, and linked stylesheets.
 Resolve class and tag selectors; later rules win. Supports: =color=,
 =background-color=, =font-size= (px/em/%),
 =font-weight= (bold/numeric), =font-style=, =text-decoration=,
-=text-align= (left/right/center; justify falls back to left),
+=text-align= (left/right/center/justify),
 =font-family= (monospace recognised), margin, padding.
 
 ** DONE Image handling
@@ -480,6 +480,16 @@ Open local EPUB files from COSMIC Files or a file picker, with a window
 per book. Restore the reading position, show the table of contents,
 adjust text size, and select one page, two pages, or automatic layout.
 The reader uses the shared =cosmic-epub= rendering and pagination crate.
+Images inside EPUB paragraphs are drawn inline with the text, in this reader
+and in read-flow; images taller than a few lines are drawn as blocks between
+the text before and after them.
+
+*** DONE Standalone COSMIC Markdown reader
+Open local Markdown files in a standalone COSMIC reader, with heading navigation,
+scrolling and paginated layouts. The shared =cosmic-markdown= crate parses
+CommonMark and GitHub-flavored Markdown and renders it using COSMIC widgets.
+Render Mermaid code fences as diagrams, retaining source code when rendering fails.
+Render images inline with Markdown text, including linked images.
 
 *** TODO Per-extension viewer configuration
 Generalize the EPUB-only viewer-backend choice into a per-extension →

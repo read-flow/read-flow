@@ -1376,32 +1376,13 @@ dependencies = [
 
 [[package]]
 name = "cosmic-epub"
-version = "0.7.0"
+version = "0.1.1"
+source = "git+https://github.com/read-flow/cosmic-epub-reader?tag=v0.1.1#d5e91c03ce0ea4da458ded699d7e95bdf3c3c709"
 dependencies = [
+ "cosmic-reader-layout",
  "epub",
- "futures",
- "image",
  "libcosmic",
  "tracing",
-]
-
-[[package]]
-name = "cosmic-epub-reader"
-version = "0.7.0"
-dependencies = [
- "cosmic-epub",
- "i18n-embed",
- "i18n-embed-fl",
- "libcosmic",
- "open",
- "read-flow-widgets",
- "rfd",
- "rust-embed",
- "sha2 0.11.1",
- "tempfile",
- "tokio",
- "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]
@@ -1471,6 +1452,30 @@ dependencies = [
  "wayland-protocols-wlr",
  "wayland-scanner",
  "wayland-server",
+]
+
+[[package]]
+name = "cosmic-reader-layout"
+version = "0.1.1"
+source = "git+https://github.com/read-flow/cosmic-reader-kit?tag=v0.1.1#1e4ec47ad1ce961b69835ae9414ecda1568a79a9"
+dependencies = [
+ "base64 0.23.1",
+ "cosmic-text",
+ "futures",
+ "html5ever",
+ "iced_accessibility",
+ "image",
+ "libcosmic",
+ "quick-xml 0.42.0",
+ "regex",
+]
+
+[[package]]
+name = "cosmic-reader-widgets"
+version = "0.1.1"
+source = "git+https://github.com/read-flow/cosmic-reader-kit?tag=v0.1.1#1e4ec47ad1ce961b69835ae9414ecda1568a79a9"
+dependencies = [
+ "libcosmic",
 ]
 
 [[package]]
@@ -2332,18 +2337,22 @@ dependencies = [
 
 [[package]]
 name = "epub"
-version = "0.7.0"
+version = "0.1.1"
+source = "git+https://github.com/read-flow/cosmic-epub-reader?tag=v0.1.1#d5e91c03ce0ea4da458ded699d7e95bdf3c3c709"
 dependencies = [
- "assert4rs",
  "base64 0.23.1",
- "html5ever",
- "image",
  "quick-xml 0.42.0",
- "regex",
- "rstest",
  "serde",
  "thiserror 2.0.21",
  "tracing",
+ "zip",
+]
+
+[[package]]
+name = "epub-fixtures"
+version = "0.1.1"
+source = "git+https://github.com/read-flow/cosmic-epub-reader?tag=v0.1.1#d5e91c03ce0ea4da458ded699d7e95bdf3c3c709"
+dependencies = [
  "zip",
 ]
 
@@ -6041,7 +6050,7 @@ checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
 
 [[package]]
 name = "provider"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "assert4rs",
  "tokio",
@@ -6300,7 +6309,7 @@ dependencies = [
 
 [[package]]
 name = "read-flow"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "assert4rs",
@@ -6309,9 +6318,12 @@ dependencies = [
  "clap",
  "cosmic-epub",
  "cosmic-golden",
+ "cosmic-reader-layout",
+ "cosmic-reader-widgets",
  "cosmic-text",
  "cucumber",
  "epub",
+ "epub-fixtures",
  "futures",
  "futures-util",
  "i18n-embed",
@@ -6324,7 +6336,6 @@ dependencies = [
  "provider",
  "rand 0.10.4",
  "read-flow-core",
- "read-flow-widgets",
  "regex",
  "reqwest",
  "rfd",
@@ -6346,7 +6357,7 @@ dependencies = [
 
 [[package]]
 name = "read-flow-core"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -6403,15 +6414,6 @@ dependencies = [
  "xz2",
  "zip",
  "zstd",
-]
-
-[[package]]
-name = "read-flow-widgets"
-version = "0.7.0"
-dependencies = [
- "cosmic-golden",
- "libcosmic",
- "rstest",
 ]
 
 [[package]]

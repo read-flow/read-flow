@@ -37,49 +37,50 @@ use cosmic::widget;
 use cosmic_epub::EpubChapter;
 use cosmic_epub::load_epub_chapters;
 use cosmic_epub::load_linked_chapter;
-pub(crate) use cosmic_epub::measure;
-use cosmic_epub::measure::BlockMeasurer;
-use cosmic_epub::measure::block_height;
-use cosmic_epub::page_view::DualPageMode;
-use cosmic_epub::page_view::PageView;
-use cosmic_epub::page_view::PageViewMessage;
+use cosmic_reader_layout::ContentBlock;
 #[cfg(test)]
-use cosmic_epub::page_view::page_text_id;
-use cosmic_epub::page_view::page_text_size;
-use cosmic_epub::page_view::paper_background;
+pub(crate) use cosmic_reader_layout::measure;
+use cosmic_reader_layout::measure::BlockMeasurer;
+use cosmic_reader_layout::measure::block_height;
+use cosmic_reader_layout::page_view::DualPageMode;
+use cosmic_reader_layout::page_view::PageView;
+use cosmic_reader_layout::page_view::PageViewMessage;
+#[cfg(test)]
+use cosmic_reader_layout::page_view::page_text_id;
+use cosmic_reader_layout::page_view::page_text_size;
+use cosmic_reader_layout::page_view::paper_background;
 #[cfg(test)]
 #[cfg(test)]
-use cosmic_epub::pagination::BlockCut;
-use cosmic_epub::pagination::PageAnchor;
+use cosmic_reader_layout::pagination::BlockCut;
+use cosmic_reader_layout::pagination::PageAnchor;
 #[cfg(test)]
-use cosmic_epub::pagination::PageRange;
-use cosmic_epub::pagination::PageTurn;
-use cosmic_epub::pagination::PaginationLayout;
+use cosmic_reader_layout::pagination::PageRange;
+use cosmic_reader_layout::pagination::PageTurn;
+use cosmic_reader_layout::pagination::PaginationLayout;
 #[cfg(test)]
-use cosmic_epub::pagination::char_offset_to_byte;
+use cosmic_reader_layout::pagination::char_offset_to_byte;
 #[cfg(test)]
-use cosmic_epub::pagination::container_child_cut;
+use cosmic_reader_layout::pagination::container_child_cut;
 #[cfg(test)]
-use cosmic_epub::pagination::is_anchor;
+use cosmic_reader_layout::pagination::is_anchor;
 #[cfg(test)]
-use cosmic_epub::pagination::is_heading;
-use cosmic_epub::pagination::last_spread;
+use cosmic_reader_layout::pagination::is_heading;
+use cosmic_reader_layout::pagination::last_spread;
 #[cfg(test)]
-use cosmic_epub::pagination::list_parts;
-use cosmic_epub::pagination::page_turn;
-use cosmic_epub::pagination::paginate_blocks;
+use cosmic_reader_layout::pagination::list_parts;
+use cosmic_reader_layout::pagination::page_turn;
+use cosmic_reader_layout::pagination::paginate_blocks;
 #[cfg(test)]
-use cosmic_epub::pagination::preformatted_part_end;
+use cosmic_reader_layout::pagination::preformatted_part_end;
 #[cfg(test)]
-use cosmic_epub::pagination::try_split_block;
-use cosmic_epub::render;
-use cosmic_epub::render::BlockHighlight;
-use cosmic_epub::render::RenderContext;
-use cosmic_epub::render::RenderMessage;
-use epub::ContentBlock;
+use cosmic_reader_layout::pagination::try_split_block;
+use cosmic_reader_layout::render;
+use cosmic_reader_layout::render::BlockHighlight;
+use cosmic_reader_layout::render::RenderContext;
+use cosmic_reader_layout::render::RenderMessage;
+use cosmic_reader_widgets::FontPicker;
 use epub::EpubDocument;
 use epub::NavEntry;
-use read_flow_widgets::FontPicker;
 
 use crate::ICON_SIZE;
 use crate::aggregator::Document;
@@ -358,6 +359,7 @@ pub enum EpubViewerMessage {
     SetFontFamily(FontFamily),
     /// Set the base body font size in pixels (12–24).
     SetBaseFontSize(f32),
+    SetJustifyParagraphs(bool),
     /// Toggle the top-level EPUB node's collapsed state in the nav sidebar.
     ToggleTopLevelNav,
     /// Toggle a specific nav-entry's collapsed state (by its index in `nav_entries`).
@@ -422,6 +424,7 @@ impl From<RenderMessage> for EpubViewerMessage {
 // --- EpubViewer page ---
 
 /// @feature: reading.epub_viewer
+/// @feature: reading.epub_inline_images
 pub struct EpubViewer {
     fingerprint: Fingerprint,
     document: Document,
@@ -484,6 +487,7 @@ pub struct EpubViewer {
     collapsed_nav_entries: std::collections::HashSet<usize>,
     /// Base body font size in pixels (12–24, default 16).
     base_font_size: f32,
+    justify_paragraphs: bool,
     /// Block index of the navigation target to highlight briefly after fragment navigation.
     /// Set to `Some(idx)` on arrival; cleared by the deferred `ClearHighlight` message.
     highlighted_block: Option<usize>,
@@ -564,6 +568,7 @@ impl EpubViewer {
             top_level_nav_collapsed: false,
             collapsed_nav_entries: std::collections::HashSet::new(),
             base_font_size: saved_prefs.base_font_size,
+            justify_paragraphs: false,
             highlighted_block: None,
             search_visible: false,
             search_query: String::new(),
@@ -817,7 +822,7 @@ impl EpubViewer {
         }
 
         PageView {
-            chapter,
+            blocks: chapter.blocks(),
             context: self.page_render_context(chapter, 0.0),
             layout: self.pagination_cache.get(&self.active_chapter),
             current_page: self.current_page,
@@ -986,6 +991,13 @@ impl Page for EpubViewer {
             ),
         );
 
+        display_section = display_section.add(
+            widget::settings::item::builder(fl!("epub-viewer-justify-paragraphs")).toggler(
+                self.justify_paragraphs,
+                EpubViewerMessage::SetJustifyParagraphs,
+            ),
+        );
+
         if self.view_mode == ViewMode::Paginated {
             display_section = display_section.add(
                 widget::settings::item::builder(fl!("epub-viewer-dual-page")).control(
@@ -1116,9 +1128,9 @@ impl Page for EpubViewer {
         }
     }
 
-    fn nav_tree(&self, active: bool) -> Option<read_flow_widgets::NavItem<EpubViewerMessage>> {
-        use read_flow_widgets::NavItem;
-        use read_flow_widgets::NavNode;
+    fn nav_tree(&self, active: bool) -> Option<cosmic_reader_widgets::NavItem<EpubViewerMessage>> {
+        use cosmic_reader_widgets::NavItem;
+        use cosmic_reader_widgets::NavNode;
 
         if self.chapters.is_empty() && self.nav_entries.is_empty() {
             return None;
@@ -1442,8 +1454,8 @@ impl EpubViewer {
 
                 // Cross-chapter link: resolve and navigate.
                 if let Some(current) = self.chapters.get(self.active_chapter) {
-                    let base = epub::content::base_dir(&current.href);
-                    let resolved = epub::content::resolve_href(base, path);
+                    let base = cosmic_reader_layout::content::base_dir(&current.href);
+                    let resolved = cosmic_reader_layout::content::resolve_href(base, path);
                     tracing::info!(
                         "following cross-chapter link: {path} → {resolved} (from {})",
                         current.href
@@ -1614,6 +1626,12 @@ impl EpubViewer {
             }
             EpubViewerMessage::FontPickerQuery(q) => {
                 self.font_picker_query = q;
+                Task::none()
+            }
+            EpubViewerMessage::SetJustifyParagraphs(enabled) => {
+                self.justify_paragraphs = enabled;
+                self.pagination_cache.clear();
+                self.block_heights_cache.clear();
                 Task::none()
             }
             EpubViewerMessage::SetBaseFontSize(size) => {
@@ -1796,6 +1814,7 @@ fn block_contains(block: &ContentBlock, query: &str) -> bool {
         ContentBlock::Image { alt, .. } | ContentBlock::Svg { alt, .. } => {
             alt.to_lowercase().contains(query)
         }
+        ContentBlock::LinkedImage { image, .. } => block_contains(image, query),
         ContentBlock::Anchor { .. } | ContentBlock::HorizontalRule => false,
     }
 }
@@ -1916,14 +1935,14 @@ impl EpubViewer {
 
     /// Build a nested `NavItem` tree from the flat `nav_entries` list (or fall
     /// back to the chapter spine when there are no nav entries).
-    fn build_nav_items(&self) -> Vec<read_flow_widgets::NavItem<EpubViewerMessage>> {
+    fn build_nav_items(&self) -> Vec<cosmic_reader_widgets::NavItem<EpubViewerMessage>> {
         if !self.nav_entries.is_empty() {
             let entries: Vec<_> = self
                 .nav_entries
                 .iter()
                 .map(|entry| (entry.depth, entry.label.as_str()))
                 .collect();
-            read_flow_widgets::nav_items_from_depths(
+            cosmic_reader_widgets::nav_items_from_depths(
                 &entries,
                 &self.collapsed_nav_entries,
                 self.active_nav_entry,
@@ -1935,7 +1954,7 @@ impl EpubViewer {
                 .iter()
                 .enumerate()
                 .map(|(idx, chapter)| {
-                    read_flow_widgets::NavItem::Leaf(read_flow_widgets::NavLeaf {
+                    cosmic_reader_widgets::NavItem::Leaf(cosmic_reader_widgets::NavLeaf {
                         icon: None,
                         label: chapter.label.clone(),
                         active: idx == self.active_chapter,
@@ -1950,11 +1969,15 @@ impl EpubViewer {
     /// How scroll mode draws `chapter`'s blocks.
     fn scroll_render_context<'a>(&self, chapter: &'a EpubChapter) -> RenderContext<'a> {
         RenderContext {
+            justify_paragraphs: self.justify_paragraphs,
             copy_code_label: || crate::fl!("epub-viewer-copy-code"),
+            open_image_label: || "Open image".into(),
+            open_link_label: || "Open link".into(),
             font_size: self.base_font_size,
             family: self.font_family.to_family(),
             max_image_height: f32::MAX,
             image_handles: chapter.image_handles(),
+            inline_image_handles: chapter.inline_image_handles(),
         }
     }
 
@@ -1967,11 +1990,15 @@ impl EpubViewer {
         page_height: f32,
     ) -> RenderContext<'a> {
         RenderContext {
+            justify_paragraphs: self.justify_paragraphs,
             copy_code_label: || crate::fl!("epub-viewer-copy-code"),
+            open_image_label: || "Open image".into(),
+            open_link_label: || "Open link".into(),
             font_size: self.base_font_size,
             family: self.font_family.to_family(),
             max_image_height: page_height,
             image_handles: chapter.image_handles(),
+            inline_image_handles: chapter.inline_image_handles(),
         }
     }
 
@@ -2216,11 +2243,15 @@ fn render_chapter_blocks(
 ) -> cosmic::Element<'_, EpubViewerMessage> {
     let chapter = &chapters[chapter_index];
     let ctx = render::RenderContext {
+        justify_paragraphs: false,
         copy_code_label: || crate::fl!("epub-viewer-copy-code"),
+        open_image_label: || "Open image".into(),
+        open_link_label: || "Open link".into(),
         font_size,
         family: font::Family::Serif,
         max_image_height: 400.0,
         image_handles: chapter.image_handles(),
+        inline_image_handles: chapter.inline_image_handles(),
     };
     let mut col = cosmic::widget::column::with_capacity(chapter.blocks().len())
         .spacing(8)
@@ -2359,7 +2390,7 @@ mod tests {
             let _ = viewer.update(message);
         }
 
-        let Some(read_flow_widgets::NavItem::Node(node)) = viewer.nav_tree(false) else {
+        let Some(cosmic_reader_widgets::NavItem::Node(node)) = viewer.nav_tree(false) else {
             panic!("expected a Node once chapters are loaded");
         };
         assert!(
@@ -2644,10 +2675,10 @@ mod tests {
 mod height_tests {
     use cosmic::iced::Length;
     use cosmic::iced::font;
-    use epub::BlockStyle;
-    use epub::ContentBlock;
-    use epub::InlineStyle;
-    use epub::TextSpan;
+    use cosmic_reader_layout::BlockStyle;
+    use cosmic_reader_layout::ContentBlock;
+    use cosmic_reader_layout::InlineStyle;
+    use cosmic_reader_layout::TextSpan;
     use rstest::rstest;
 
     use super::load_epub_chapters;
@@ -2670,6 +2701,8 @@ mod height_tests {
 
     fn span(text: &str, bold: bool, italic: bool) -> TextSpan {
         TextSpan {
+            origins: Vec::new(),
+            image: None,
             text: text.to_string(),
             style: InlineStyle {
                 bold,
@@ -2682,16 +2715,27 @@ mod height_tests {
         }
     }
 
+    pub(super) fn empty_inline_image_handles() -> &'static cosmic_reader_layout::InlineImageHandles
+    {
+        static EMPTY: std::sync::OnceLock<cosmic_reader_layout::InlineImageHandles> =
+            std::sync::OnceLock::new();
+        EMPTY.get_or_init(Default::default)
+    }
+
     /// How the tests draw blocks.
     fn render_context(
         image_handles: &std::collections::HashMap<usize, cosmic::widget::image::Handle>,
     ) -> RenderContext<'_> {
         RenderContext {
+            justify_paragraphs: false,
             copy_code_label: || crate::fl!("epub-viewer-copy-code"),
+            open_image_label: || "Open image".into(),
+            open_link_label: || "Open link".into(),
             font_size: BASE_FONT_SIZE,
             family: FAMILY,
             max_image_height: 400.0,
             image_handles,
+            inline_image_handles: empty_inline_image_handles(),
         }
     }
 
@@ -2916,13 +2960,14 @@ mod height_tests {
 mod split_tests {
     use assert4rs::Assert;
     use cosmic::iced::font;
-    use epub::BlockStyle;
-    use epub::ContentBlock;
+    use cosmic_reader_layout::BlockStyle;
+    use cosmic_reader_layout::ContentBlock;
     use rstest::rstest;
 
     use super::BlockCut;
     use super::BlockMeasurer;
     use super::RenderContext;
+    use super::height_tests::empty_inline_image_handles;
     use super::try_split_block;
 
     const WIDTH: f32 = 600.0;
@@ -2938,11 +2983,15 @@ mod split_tests {
         };
         let image_handles = std::collections::HashMap::new();
         let ctx = RenderContext {
+            justify_paragraphs: false,
             copy_code_label: || crate::fl!("epub-viewer-copy-code"),
+            open_image_label: || "Open image".into(),
+            open_link_label: || "Open link".into(),
             font_size: FONT_SIZE,
             family: font::Family::Serif,
             max_image_height: 400.0,
             image_handles: &image_handles,
+            inline_image_handles: empty_inline_image_handles(),
         };
         try_split_block(
             &ctx,

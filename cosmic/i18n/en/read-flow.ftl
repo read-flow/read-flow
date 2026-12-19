@@ -272,7 +272,7 @@ settings-online-library-builtin-catalogs = Built-in Catalogs
 settings-online-library-catalog-name = Name
 settings-online-library-catalog-name-placeholder = Enter catalog name...
 settings-online-library-catalog-search-url = Search URL
-settings-online-library-catalog-search-url-placeholder = https://example.com/opds/search?q=<search terms>
+settings-online-library-catalog-search-url-placeholder = https://example.com/opds/search?q={ "{" }searchTerms{ "}" }
 settings-online-library-custom-catalogs = Custom Catalogs
 settings-online-library-custom-catalogs-description = Add your own OPDS catalogs to search alongside the built-in ones.
 settings-online-library-edit-catalog = Edit Catalog
@@ -425,6 +425,7 @@ epub-viewer-dual-page-auto = Auto
 epub-viewer-dual-page-off = Off
 epub-viewer-dual-page-on = On
 epub-viewer-font = Font
+epub-viewer-justify-paragraphs = Justify paragraphs
 epub-viewer-font-size = Font size
 epub-viewer-image-viewer-title = Image
 epub-viewer-image-zoom = Zoom

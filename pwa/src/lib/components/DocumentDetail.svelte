@@ -276,12 +276,12 @@
 	}
 
 	/**
-	 * Opens the remove-format confirmation for `fmt`. Only meaningful for
-	 * merged documents (multi-format); the dialog lists every file path that
-	 * will be deleted across all sources.
+	 * Opens the remove-format confirmation for `fmt`. The dialog lists every
+	 * file path that will be deleted across all sources; removing the last
+	 * remaining format deletes the document.
 	 */
 	function openRemoveFormat(fmt: AggregatedFile): void {
-		if (formatBusy || !doc?.document_guid || formats.length < 2) return;
+		if (formatBusy || !doc?.document_guid) return;
 		pendingRemoveFp = fmt.fingerprint;
 		formatError = '';
 	}
@@ -649,8 +649,8 @@
 								</div>
 							{/if}
 
-							<!-- Remove format entirely (fingerprint-level, only for merged docs) -->
-							{#if doc?.document_guid && formats.length >= 2}
+							<!-- Remove format entirely (fingerprint-level, all copies) -->
+							{#if doc?.document_guid}
 								<div class="mt-2 flex items-center justify-between gap-2 pl-11">
 									<span class="text-xs text-slate-400 dark:text-slate-500">
 										Remove this {fmt.type_.toUpperCase()} format and all its copies

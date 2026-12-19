@@ -16,9 +16,9 @@ use cosmic::widget;
 use cosmic::widget::Column;
 use cosmic::widget::Row;
 use cosmic::widget::text;
+use cosmic_reader_widgets::ComboBox;
 use provider::r#async::Provider;
 use read_flow_core::Builder;
-use read_flow_widgets::ComboBox;
 
 use super::provided_state::ProvidedState;
 use super::provided_state::ProvidedStateMessage;

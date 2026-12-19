@@ -29,9 +29,6 @@ cargo nextest run -p read-flow-core feature_matrix
 # Run the COSMIC desktop app
 cargo run -p read-flow
 
-# Run the standalone COSMIC EPUB reader
-cargo run -p cosmic-epub-reader
-
 # Run the headless server (no UI) — this is the user-facing server
 cargo run -p read-flow -- --headless --address 0.0.0.0 --port 8000
 
@@ -55,10 +52,9 @@ Rust workspace (edition 2024, resolver 3), multiple crates + JS PWA:
 - **`read-flow-core`** (AGPL-3.0-or-later; depends on Artifex's MuPDF, AGPL-3.0-only, for PDF metadata/cover extraction) — Core lib: async SQLite (sqlx), Axum REST API (`server` feature, on by default), async file scan (tokio), tag mgmt. Also holds the internal `read-flow-cli` test-harness binary (`src/bin/read-flow-cli.rs`; subcommands `scan`, `apply-tags`, `serve`, `extract-scan-directories`, `check-missing`) — not a user-facing tool.
 - **`read-flow`** (AGPL-3.0-or-later; PDF viewer derived from pop-os/cosmic-reader) — COSMIC desktop GUI **and** the headless HTTP server (`--headless`). `libcosmic` (git, pop-os). Async tokio, i18n (en/fr/nl via Fluent), observable `provider` pattern. Entry: `src/main.rs`. Package name `read-flow`, in `cosmic/` (use `cargo run -p read-flow`, not `-p cosmic`).
 - **`provider`** (MIT) — DI library (edition 2021). `Provider<T>` trait with combinators (`map`, `and_then`, `cache`, etc.), `ObservableCache` with `tokio::sync::broadcast` invalidation.
-- **`epub/`** (MIT) — EPUB3 parsing: container, package doc, nav, resource resolution, HTML→content, CSS, images.
-- **`widgets/`** (MIT) — Shared UI widgets for COSMIC app.
-- **`cosmic-epub/`** (MIT) — EPUB chapter loading, pagination, page view and rendering shared by the COSMIC readers. Depends on `epub/`.
-- **`epub-reader/`** (MIT; package `cosmic-epub-reader`) — Standalone COSMIC EPUB reader, one window per book. Menus, About panel, collapsible contents sidebar (`read-flow-widgets`). i18n en/fr/nl via Fluent in `epub-reader/i18n/`, language from the system locale; logs through `tracing`. Entry: `epub-reader/src/main.rs`.
+- **`epub`**, **`cosmic-epub`**, **`cosmic-epub-reader`** (MIT) — not in this repository. They live in [`cosmic-epub-reader`](https://github.com/read-flow/cosmic-epub-reader), pinned by tag in root `Cargo.toml` `[workspace.dependencies]`. `read-flow-core` uses `epub` for metadata and cover extraction; the app embeds `cosmic-epub` for its EPUB viewer page. To change them: change and release them in that repository, then bump the pin here.
+- **`cosmic-reader-layout`** and **`cosmic-reader-widgets`** (MIT) — not in this repository. They live in the kit repository `read-flow/cosmic-reader-kit` (https://github.com/read-flow/cosmic-reader-kit). Consumed as git dependencies pinned in root `Cargo.toml` `[workspace.dependencies]`. To change them: change and release them in the kit repository, then bump the pin here.
+- **`features/fixtures/`** — sample EPUBs and a PDF used by the app, core and BDD tests. The showcase EPUB lives in the `cosmic-epub-reader` repository as `epub-fixtures`.
 - **`pwa/`** — SvelteKit + TypeScript PWA. Fuse.js fuzzy search, PDF.js + epub.js rendering, IndexedDB via Dexie.
 
 ### Dependency flow

@@ -16,7 +16,7 @@ use cosmic::iced::widget::text::LineHeight;
 use cosmic::iced::widget::text::Shaping;
 use cosmic::iced::widget::text::Span;
 use cosmic::iced::widget::text::Wrapping;
-use epub::ContentBlock;
+use cosmic_reader_layout::ContentBlock;
 
 use super::DualPageMode;
 use super::EpubViewer;
@@ -218,6 +218,61 @@ async fn pages_fill_to_the_bottom_margin_without_overflowing() {
     }
 }
 
+#[tokio::test]
+async fn justify_toggle_updates_both_render_modes_and_keeps_the_page() {
+    let (mut viewer, ..) = paginated_viewer(long_chapter(false)).await;
+    let _guard = crate::test_support::cosmic_tk_lock();
+    cosmic_golden::init();
+    let viewport = VIEWPORTS[0];
+    let total = paginate(&mut viewer, viewport);
+    assert!(total > 1);
+    viewer.current_page = 1;
+    let chapter_index = viewer.active_chapter;
+    let cuts = |viewer: &EpubViewer| {
+        viewer.pagination_cache[&chapter_index]
+            .pages
+            .iter()
+            .map(|page| (page.start, page.start_cut, page.end, page.end_cut))
+            .collect::<Vec<_>>()
+    };
+    let original_cuts = cuts(&viewer);
+
+    let _ = viewer.update(EpubViewerMessage::SetJustifyParagraphs(true));
+    let chapter = &viewer.chapters[viewer.active_chapter];
+    assert!(viewer.scroll_render_context(chapter).justify_paragraphs);
+    assert!(
+        viewer
+            .page_render_context(chapter, viewport.1)
+            .justify_paragraphs
+    );
+    assert_eq!(viewer.current_page, 1);
+    assert_eq!(viewer.total_pages(), total);
+    assert_eq!(cuts(&viewer), original_cuts);
+
+    viewer.view_mode = ViewMode::Scroll;
+    viewer.scroll_y = 120.0;
+    let expected_heights = viewer.active_scroll_heights().unwrap().to_vec();
+    // Empty the cached heights so the assertion below requires a rebuild.
+    viewer
+        .block_heights_cache
+        .get_mut(&chapter_index)
+        .unwrap()
+        .2
+        .clear();
+
+    let _ = viewer.update(EpubViewerMessage::SetJustifyParagraphs(false));
+    let chapter = &viewer.chapters[viewer.active_chapter];
+    assert!(!viewer.scroll_render_context(chapter).justify_paragraphs);
+    assert!(
+        !viewer
+            .page_render_context(chapter, viewport.1)
+            .justify_paragraphs
+    );
+    assert_eq!(viewer.scroll_y, 120.0);
+    // Matching heights keep the same scroll offset anchored in the same text.
+    assert_eq!(viewer.active_scroll_heights().unwrap(), expected_heights);
+    assert_eq!(viewer.current_page, 1);
+}
 /// Number of lines `text` takes when rendered as body text `width` wide.
 fn line_count(text: &str, width: f32) -> usize {
     let spans = [Span::<'_, (), Font>::new(text).font(Font {
@@ -351,8 +406,7 @@ async fn epub_read_flow_chrome_goldens() {
                 context.content,
                 EpubViewerMessage::RequestClose,
                 420.0,
-            )
-            .into();
+            );
         cosmic_golden::assert_snapshot!(name, drawer, 420, 900);
     }
 }
@@ -1030,8 +1084,7 @@ async fn nested_containers_split_without_losing_text() {
     }
 }
 
-/// A block quote holding a block quote whose first paragraph is taller than a
-/// page, then a table taller than a page, which cannot be split.
+/// A block quote holding a nested paragraph and a table taller than a page.
 fn oversized_children_chapter() -> String {
     let rows: String = (0..60)
         .map(|i| format!("<tr><td>{i}</td><td>{}</td></tr>", prose(i, 2)))
@@ -1070,12 +1123,14 @@ async fn oversized_container_children_are_placed_alone() {
                     )
                 })
         };
-        // The nested block quote's first paragraph, then the table, each
-        // overflow a page on their own.
-        let alone = [
-            (page_of(cut(1, 0)), cut(1, 1)),
-            (page_of(cut(2, 0)), cut(3, 0)),
-        ];
+        // The nested paragraph can split; the oversized table is placed alone.
+        assert!(
+            layout
+                .pages
+                .iter()
+                .any(|p| p.start == 1 && p.start_cut.child == 1 && p.start_cut.char_offset > 0)
+        );
+        let alone = [(page_of(cut(2, 0)), cut(3, 0))];
         for (page, end_cut) in alone {
             let range = &layout.pages[page];
             assert_eq!(
@@ -1246,7 +1301,7 @@ fn labelled_table_chapter(label_tag: &str, header_words: usize, long_row_words: 
 const TABLE: usize = 1;
 
 /// The rows of the active chapter's table.
-fn table_rows(viewer: &EpubViewer) -> Vec<Vec<epub::TableCell>> {
+fn table_rows(viewer: &EpubViewer) -> Vec<Vec<cosmic_reader_layout::TableCell>> {
     match &viewer.chapters[viewer.active_chapter].blocks()[TABLE] {
         ContentBlock::Table { rows } => rows.clone(),
         other => panic!("expected a table, got {other:?}"),
@@ -1255,15 +1310,17 @@ fn table_rows(viewer: &EpubViewer) -> Vec<Vec<epub::TableCell>> {
 
 /// Height of row `index` of table `rows` below a light divider, as a page
 /// of the active chapter draws it.
-fn table_row_height(viewer: &EpubViewer, rows: &[Vec<epub::TableCell>], index: usize) -> f32 {
-    let width = viewer.pagination_cache[&viewer.active_chapter].page_width;
+fn table_row_height(
+    viewer: &EpubViewer,
+    rows: &[Vec<cosmic_reader_layout::TableCell>],
+    index: usize,
+) -> f32 {
+    let layout = &viewer.pagination_cache[&viewer.active_chapter];
+    let width = layout.page_width;
+    let ctx =
+        viewer.page_render_context(&viewer.chapters[viewer.active_chapter], layout.page_height);
     viewer.measurer.borrow_mut().height(
-        super::render::render_table_row(
-            &rows[index],
-            super::render::TableDivider::Light,
-            FONT_SIZE,
-            font::Family::Serif,
-        ),
+        super::render::render_table_row(&rows[index], super::render::TableDivider::Light, &ctx),
         width,
     )
 }

@@ -75,7 +75,7 @@ Verify a download against `SHA256SUMS` from the release: `shasum -a 256 -c SHA25
 
 ## Build from source
 
-To install the standalone reader on COSMIC Desktop, see [EPUB Reader](epub-reader/README.md).
+To install the standalone reader on COSMIC Desktop, see [EPUB Reader](https://github.com/read-flow/cosmic-epub-reader/blob/main/cosmic-epub-reader/README.md).
 
 You'll need the [Rust toolchain](https://rustup.rs/) and, for the web app, [Node.js](https://nodejs.org/) ≥ 20.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the full list of prerequisites (including the Linux system
@@ -129,10 +129,11 @@ Read Flow is a Rust [workspace](https://doc.rust-lang.org/cargo/reference/worksp
 | `cosmic/` (`read-flow`) | Desktop app (libcosmic GUI) **and** the headless HTTP server. PDF + EPUB readers. | AGPL-3.0-or-later  |
 | `core/` (`read-flow-core`) | Core library: async SQLite (sqlx), file scanning, tagging, Axum REST API.   | AGPL-3.0-or-later  |
 | `provider/`          | Small dependency-injection / observable-cache library used across the app.       | MIT                |
-| `epub/`              | EPUB3 parsing and rendering (container, nav, HTML→content, CSS, images).         | MIT                |
-| `widgets/` (`read-flow-widgets`) | Shared desktop UI widgets.                                            | MIT                |
-| `cosmic-epub/` (`cosmic-epub`) | EPUB chapter loading, pagination, page view and rendering shared by the COSMIC readers. | MIT                |
-| `epub-reader/` (`cosmic-epub-reader`) | Standalone COSMIC EPUB reader, installed separately from the desktop app. | MIT                |
+| [`cosmic-epub-reader`](https://github.com/read-flow/cosmic-epub-reader) (`epub`) | EPUB3 container parsing (container, package, nav, locator). | MIT |
+| [`cosmic-reader-kit`](https://github.com/read-flow/cosmic-reader-kit) (`cosmic-reader-layout`) | HTML→content parsing and the paginated page view shared by the readers. | MIT |
+| [`cosmic-reader-kit`](https://github.com/read-flow/cosmic-reader-kit) (`cosmic-reader-widgets`) | Shared desktop UI widgets. | MIT |
+| [`cosmic-epub-reader`](https://github.com/read-flow/cosmic-epub-reader) (`cosmic-epub`) | EPUB chapter loading and the EPUB reader widget. | MIT |
+| [`cosmic-epub-reader`](https://github.com/read-flow/cosmic-epub-reader) (`cosmic-epub-reader`) | Standalone COSMIC EPUB reader, installed separately from the desktop app. | MIT |
 | `pwa/` (`read-flow-pwa`) | SvelteKit + TypeScript web app; talks to servers over REST.                  | MIT                |
 
 Dependency flow:
@@ -178,14 +179,15 @@ cd pwa && npm install && npm test   # web app unit tests
 
 Read Flow is released under a **split license** (see [`NOTICE`](NOTICE) for the full breakdown):
 
-- The **desktop application** (`read-flow`), `read-flow-widgets`, and `read-flow-core` are
+- The **desktop application** (`read-flow`) and `read-flow-core` are
   licensed under the **GNU Affero General Public License v3.0 or later**
   ([`LICENSE-AGPL`](LICENSE-AGPL)). Two independent reasons: the PDF viewer is derived from
   [COSMIC Reader](https://github.com/pop-os/cosmic-reader) by System76 (GPL-3.0-or-later), and
   `read-flow-core` depends on Artifex's MuPDF (AGPL-3.0-only) for PDF metadata/cover extraction.
   Because `read-flow` serves a REST API over a network (`--headless` mode), the AGPL's
   network-use clause (§13) applies — see NOTICE for details.
-- The **library crates** (`provider`, `epub`) and the **web app** (`read-flow-pwa`) don't touch
+- The **library crates** (`provider`, `epub`, `cosmic-reader-layout`,
+  `cosmic-reader-widgets`) and the **web app** (`read-flow-pwa`) don't touch
   MuPDF and are licensed under the **MIT License** ([`LICENSE-MIT`](LICENSE-MIT)).
 
 ## Development & AI transparency

@@ -28,10 +28,8 @@ AGPL-3.0-or-later
 MIT
 ---
   - provider           (provider/)
-  - epub               (epub/)
-  - cosmic-epub        (cosmic-epub/ — EPUB rendering and pagination for COSMIC)
-  - read-flow-widgets  (widgets/ — shared desktop UI widgets)
-  - cosmic-epub-reader (epub-reader/ — standalone COSMIC EPUB reader)
+  - cosmic-reader-layout, cosmic-reader-widgets (separate repository: https://github.com/read-flow/cosmic-reader-kit)
+  - epub, cosmic-epub, cosmic-epub-reader (separate repository: https://github.com/read-flow/cosmic-epub-reader)
   - read-flow-pwa      (pwa/)
 
   The full text is in LICENSE-MIT.
@@ -63,12 +61,13 @@ practice. Since the source has always been public on GitHub, complying
 with §13 is mostly a matter of pointing users at it — see the source-code
 link surfaced in the app / server (about page / footer).
 
-`read-flow-widgets` is MIT. It is a UI library with no mupdf dependency, so
-it does not carry the AGPL obligations, and it can be reused on its own.
-The AGPL components may include it without restriction.
+The kit crates `cosmic-reader-layout` and `cosmic-reader-widgets` are MIT, in the
+separate repository https://github.com/read-flow/cosmic-reader-kit. They have no mupdf dependency, so they do not
+carry the AGPL obligations, and they can be reused on their own. The AGPL
+components may include them without restriction.
 
-Components that don't touch mupdf (`provider`, `epub`, `cosmic-epub`,
-`read-flow-widgets`, `cosmic-epub-reader`, `pwa`) have no AGPL exposure and
+Components that don't touch mupdf (`provider`, `epub`, `cosmic-epub`, `cosmic-epub-reader`,
+`pwa`, and the kit crates `cosmic-reader-layout` and `cosmic-reader-widgets`) have no AGPL exposure and
 stay MIT.
 
 

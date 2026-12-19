@@ -48,10 +48,11 @@ For faster iteration, disable LTO in the release profile, install the
 | `cosmic/`    | `read-flow`         | Desktop app + headless server. PDF/EPUB readers. **AGPL-3.0-or-later**. |
 | `core/`      | `read-flow-core`    | Core library: SQLite, scanning, tagging, Axum REST API. **AGPL-3.0-or-later**. |
 | `provider/`  | `provider`          | Dependency-injection / observable-cache library. MIT.         |
-| `epub/`      | `epub`              | EPUB3 parsing and rendering. MIT.                             |
-| `cosmic-epub/` | `cosmic-epub`     | EPUB chapter loading, pagination and rendering for the COSMIC readers. MIT. |
-| `epub-reader/` | `cosmic-epub-reader` | Standalone COSMIC EPUB reader. MIT.                         |
-| `widgets/`   | `read-flow-widgets` | Shared desktop UI widgets. MIT.                               |
+| (external) | `epub` | EPUB3 container parsing. In [read-flow/cosmic-epub-reader](https://github.com/read-flow/cosmic-epub-reader). MIT. |
+| (external) | `cosmic-reader-layout` | HTML→content parsing, pagination and page view for the readers. In [read-flow/cosmic-reader-kit](https://github.com/read-flow/cosmic-reader-kit). MIT. |
+| (external) | `cosmic-epub` | EPUB chapter loading and the EPUB reader widget. In [read-flow/cosmic-epub-reader](https://github.com/read-flow/cosmic-epub-reader). MIT. |
+| (external) | `cosmic-epub-reader` | Standalone COSMIC EPUB reader. In [read-flow/cosmic-epub-reader](https://github.com/read-flow/cosmic-epub-reader). MIT. |
+| (external) | `cosmic-reader-widgets` | Shared desktop UI widgets. In [read-flow/cosmic-reader-kit](https://github.com/read-flow/cosmic-reader-kit). MIT. |
 | `pwa/`       | `read-flow-pwa`     | SvelteKit + TypeScript web app. MIT.                          |
 
 See [`NOTICE`](NOTICE) for the full licensing breakdown and third-party attribution.
@@ -141,7 +142,7 @@ and translate each [message identifier](https://projectfluent.org/fluent/guide/h
 that need no translation may be omitted. New settings and UI strings must ship with en/fr/nl entries.
 
 The standalone EPUB reader has its own translation files in
-[`epub-reader/i18n/`](epub-reader/i18n), with the same layout and the same en/fr/nl requirement.
+[`cosmic-epub-reader`](https://github.com/read-flow/cosmic-epub-reader), with the same layout and the same en/fr/nl requirement.
 Its language follows the system locale.
 
 ## Packaging

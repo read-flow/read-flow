@@ -14,7 +14,61 @@ workspace crates may carry their own versions; see [RELEASING.md](RELEASING.md).
 
 ### Changed
 
+- The standalone Markdown reader and its crates moved to the
+  `read-flow/cosmic-markdown-reader` repository.
+- The EPUB reader library (`epub`, `cosmic-epub`) and the standalone EPUB reader moved to the
+  `read-flow/cosmic-epub-reader` repository, together with the showcase EPUB. The app pins them by tag.
+
 ### Fixed
+
+## [0.8.0] - 2026-12-18
+
+### Added
+
+- The PWA can keep multiple documents open at once and switch between them from a tab strip in the left menu pane (desktop sidebar and mobile bottom nav), with the open set persisted across page reloads.
+- Add a standalone COSMIC Markdown reader with scrolling and paginated layouts.
+- Render Mermaid code blocks as diagrams in the Markdown reader.
+- Render PlantUML code blocks as diagrams in the Markdown reader; a block that does not render stays as code.
+- Render images inline with Markdown text, including linked images.
+- Render images inline with EPUB text in read-flow and the standalone EPUB reader;
+  images taller than a few lines are drawn as blocks between the text.
+
+### Changed
+
+- Move the Markdown reader’s display controls into a view settings pane.
+
+- Use COSMIC menus and a collapsible navigation sidebar in the standalone Markdown reader.
+- Use icon buttons for the Markdown reader’s text-size controls.
+- Draw Mermaid diagrams in the Markdown reader with the COSMIC theme’s background, surface, text and accent colors, and redraw them when the theme or accent changes.
+
+### Fixed
+
+- Keep EPUB images inside a paragraph in their place in the text instead of
+  moving them below it, and stop dropping linked images inside paragraphs.
+- Keep EPUB text that sits directly in the body, a section or a block quote
+  in its place between the blocks around it, instead of moving it after them.
+- Preserve EPUB reading positions across split nested lists.
+- Keep Markdown reading positions when switching layouts, avoid repeating the last spread, and correct fragment labels, duplicate heading slugs, and navigation to deeply nested headings.
+- Keep Markdown image order and linked-image activation, and open documents without waiting for remote images.
+- Improve the contrast of inline code in the COSMIC EPUB and Markdown readers.
+- Preserve nested lists and resolve images with matching descriptions independently.
+
+## [0.7.1] - 2026-11-25
+
+### Added
+
+- Read Flow’s EPUB context pane can justify left-aligned paragraphs in the open book.
+- Read Flow and the standalone EPUB Reader honor justification specified directly on EPUB paragraphs.
+
+### Changed
+
+### Fixed
+
+- Preferences → Online Library: the custom catalog Search URL placeholder now shows
+  `{searchTerms}`, the token Read Flow replaces with the search text. It showed
+  `<search terms>` instead, which Read Flow doesn't replace, so searches sent that
+  literal text to the catalog.
+- EPUB text alignment declarations with `!important` are recognized using the existing CSS rule order.
 
 ## [0.7.0] - 2026-11-25
 
@@ -372,7 +426,9 @@ First public release.
 - Supported formats: PDF, EPUB, MOBI, FB2, CBZ/CBT, DOCX/XLSX/PPTX/XPS, and documents in archives.
 
 <!-- Link references. Update the compare URLs when the repo is on GitHub. -->
-[Unreleased]: https://github.com/read-flow/read-flow/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/read-flow/read-flow/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/read-flow/read-flow/compare/v0.7.1...v0.8.0
+[0.7.1]: https://github.com/read-flow/read-flow/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/read-flow/read-flow/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/read-flow/read-flow/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/read-flow/read-flow/compare/v0.5.0...v0.5.1
