@@ -18,6 +18,8 @@ workspace crates may carry their own versions; see [RELEASING.md](RELEASING.md).
   `read-flow/cosmic-markdown-reader` repository.
 - The EPUB reader library (`epub`, `cosmic-epub`) and the standalone EPUB reader moved to the
   `read-flow/cosmic-epub-reader` repository, together with the showcase EPUB. The app pins them by tag.
+- `cosmic-text` 0.19.0 is taken from crates.io instead of the pop-os git tag. The source is identical.
+  The reader kit and EPUB reader pins move to `v0.1.3` and `v0.1.2`, which use the same source.
 
 ### Fixed
 
