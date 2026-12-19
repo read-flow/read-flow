@@ -166,11 +166,6 @@ description = "Read EPUB documents"
 surfaces = ["cosmic", "pwa"]
 
 [[feature]]
-id = "reading.standalone_epub"
-description = "Open a local EPUB in the standalone COSMIC reader and restore its reading position"
-surfaces = ["cosmic"]
-
-[[feature]]
 id = "reading.epub_inline_images"
 description = "Render images inline with EPUB text"
 surfaces = ["cosmic"]

@@ -16,6 +16,8 @@ workspace crates may carry their own versions; see [RELEASING.md](RELEASING.md).
 
 - The standalone Markdown reader and its crates moved to the
   `read-flow/cosmic-markdown-reader` repository.
+- The EPUB reader library (`epub`, `cosmic-epub`) and the standalone EPUB reader moved to the
+  `read-flow/cosmic-epub-reader` repository, together with the showcase EPUB. The app pins them by tag.
 
 ### Fixed
 

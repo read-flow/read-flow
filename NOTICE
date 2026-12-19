@@ -28,10 +28,8 @@ AGPL-3.0-or-later
 MIT
 ---
   - provider           (provider/)
-  - epub               (epub/)
-  - cosmic-epub        (cosmic-epub/ — EPUB rendering and pagination for COSMIC)
   - cosmic-reader-layout, cosmic-reader-widgets (separate repository: https://github.com/read-flow/cosmic-reader-kit)
-  - cosmic-epub-reader (epub-reader/ — standalone COSMIC EPUB reader)
+  - epub, cosmic-epub, cosmic-epub-reader (separate repository: https://github.com/read-flow/cosmic-epub-reader)
   - read-flow-pwa      (pwa/)
 
   The full text is in LICENSE-MIT.

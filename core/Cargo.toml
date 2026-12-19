@@ -67,7 +67,7 @@ xz2.workspace = true
 zstd.workspace = true
 tempfile.workspace = true
 
-epub.path = "../epub"
+epub.workspace = true
 image = { workspace = true, features = ["jpeg", "png"] }
 mupdf.workspace = true
 webp.workspace = true

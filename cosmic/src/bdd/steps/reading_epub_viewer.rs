@@ -29,7 +29,7 @@ async fn epub_content_displayed(world: &mut BddWorld) {
 async fn standalone_epub_reopens_at_reading_position(_world: &mut BddWorld) {
     use cosmic_epub::reader::Reader;
 
-    let path = read_flow_fixtures::showcase_epub();
+    let path = epub_fixtures::showcase_epub();
     let mut reader = Reader::open(path, None).expect("open a local EPUB");
     let paragraph = reader
         .toc()
