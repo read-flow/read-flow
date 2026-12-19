@@ -1492,7 +1492,7 @@ mod tests {
             color: None,
             font_size_em: None,
         }];
-        let items = vec![ListItem {
+        let items = [ListItem {
             text: "\u{fffc}".into(),
             spans,
             style: Default::default(),

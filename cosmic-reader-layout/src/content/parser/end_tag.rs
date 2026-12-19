@@ -275,7 +275,7 @@ pub(super) fn handle_end_tag(state: &mut SinkState, tag_name: &str, entry: Stack
                 // Build parallel block/path lists so children_paths stays in sync.
                 let mut blocks = Vec::new();
                 let mut paths: Vec<Vec<u32>> = Vec::new();
-                let mut paragraph = (!text.is_empty()).then(|| ContentBlock::Paragraph {
+                let mut paragraph = (!text.is_empty()).then_some(ContentBlock::Paragraph {
                     text,
                     spans,
                     style: block_style,
@@ -668,7 +668,7 @@ pub(super) fn handle_end_tag(state: &mut SinkState, tag_name: &str, entry: Stack
     // to the call-site paragraph.
     if block.is_some() {
         // Collect first to avoid a double-borrow of `state` inside the loop.
-        let inline_anchors: Vec<String> = state.pending_inline_anchors.drain(..).collect();
+        let inline_anchors: Vec<String> = std::mem::take(&mut state.pending_inline_anchors);
         for id in inline_anchors {
             push_block(state, ContentBlock::Anchor { id }, vec![]);
         }

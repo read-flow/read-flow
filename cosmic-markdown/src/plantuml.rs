@@ -64,6 +64,13 @@ mod tests {
     }
 
     #[test]
+    fn text_uses_the_interface_font() {
+        let svgs = render("Alice -> Bob: hello", &DiagramPalette::default()).unwrap();
+        assert!(!svgs[0].contains("Liberation Sans"));
+        assert!(svgs[0].contains("font-family=\"&apos;Open Sans&apos;, sans-serif\""));
+    }
+
+    #[test]
     fn unsupported_source_is_an_error() {
         assert!(
             render(

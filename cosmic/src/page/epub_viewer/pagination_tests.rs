@@ -406,8 +406,7 @@ async fn epub_read_flow_chrome_goldens() {
                 context.content,
                 EpubViewerMessage::RequestClose,
                 420.0,
-            )
-            .into();
+            );
         cosmic_golden::assert_snapshot!(name, drawer, 420, 900);
     }
 }
