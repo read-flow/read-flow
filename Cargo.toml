@@ -23,7 +23,6 @@ cosmic-reader-layout = { git = "https://github.com/read-flow/cosmic-reader-kit",
 cosmic-reader-widgets = { git = "https://github.com/read-flow/cosmic-reader-kit", tag = "v0.1.1" }
 cosmic-epub = { git = "https://github.com/read-flow/cosmic-epub-reader", tag = "v0.1.1" }
 epub = { git = "https://github.com/read-flow/cosmic-epub-reader", tag = "v0.1.1" }
-epub-fixtures = { git = "https://github.com/read-flow/cosmic-epub-reader", tag = "v0.1.1" }
 cosmic-text = { git = "https://github.com/pop-os/cosmic-text.git", tag = "0.19.0" }
 cucumber = "0.23"
 sha2 = "0.11"
@@ -31,7 +30,6 @@ sqlx = { version = "0.9.1", features = ["sqlite", "runtime-tokio", "macros"] }
 figment = { version = "0.10.19", default-features = false }
 futures = { version = "0.3.34", default-features = false, features = ["std", "async-await"] }
 futures-util = "0.3.34"
-html5ever = "0.40.1"
 image = { version = "0.25", default-features = false }
 i18n-embed = "0.16.0"
 i18n-embed-fl = "0.10.1"

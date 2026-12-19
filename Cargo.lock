@@ -2349,14 +2349,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "epub-fixtures"
-version = "0.1.1"
-source = "git+https://github.com/read-flow/cosmic-epub-reader?tag=v0.1.1#d5e91c03ce0ea4da458ded699d7e95bdf3c3c709"
-dependencies = [
- "zip",
-]
-
-[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6323,7 +6315,6 @@ dependencies = [
  "cosmic-text",
  "cucumber",
  "epub",
- "epub-fixtures",
  "futures",
  "futures-util",
  "i18n-embed",

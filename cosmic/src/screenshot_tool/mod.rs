@@ -97,10 +97,7 @@ pub(crate) fn run() -> anyhow::Result<()> {
                 "cosmic-settings-server-authorized-users.png",
                 scenes::settings::server_authorized_users(lib).await,
             ),
-            (
-                "cosmic-epub-reader.png",
-                scenes::epub_reader::render(lib).await,
-            ),
+            ("epub-viewer.png", scenes::epub_reader::render(lib).await),
             (
                 "cosmic-pdf-reader.png",
                 scenes::pdf_reader::render(lib).await,
